@@ -83,6 +83,7 @@ const disciplinaOptions: DisciplinaOption[] = [
   { value: 'DIAGNÓSTICO BUCAL', label: 'DIAGNÓSTICO BUCAL' },
   { value: 'DENTÍSTICA', label: 'DENTÍSTICA' },
   { value: 'ESTOMATOLOGIA', label: 'ESTOMATOLOGIA' },
+  { value: 'ESTÉTICA BRANCA E VERMELHA', label: 'ESTÉTICA BRANCA E VERMELHA' },
   { value: 'ENDODONTIA', label: 'ENDODONTIA' },
   { value: 'GERIATRIA', label: 'GERIATRIA' },
   { value: 'ODONTOPEDIATRIA', label: 'ODONTOPEDIATRIA' },
@@ -106,6 +107,7 @@ const disciplinaColors: { [key: string]: string } = {
   'DENTÍSTICA': '#FF4500',
   'ESTOMATOLOGIA': '#2E8B57',
   'ENDODONTIA': '#FF6347',
+  'ESTÉTICA BRANCA E VERMELHA': '#5031A7',
   'GERIATRIA': '#6A5ACD',
   'ODONTOPEDIATRIA': '#40E0D0',
   'ODONTO HOSPITALAR': '#DA70D6',
@@ -303,10 +305,17 @@ const CalendarPage: React.FC = () => {
           matricula: event.matricula || '',
         });
       } else {
-        setSelectedPatientOption(null);
+        setSelectedPatientOption({
+          value: event.patientId || '',
+          label: event.pacienteNome || '',
+          clinic: event.clinic || '',
+          matricula: event.matricula || '',
+        });
       }
-    }
-  };
+    };
+      };
+    
+  
 
   const handleDateSelect = (selectInfo: DateSelectArg) => {
     const selectedStart = new Date(selectInfo.start);
@@ -388,15 +397,15 @@ const CalendarPage: React.FC = () => {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
+  
     const startDateTime = `${formData.dataSolicitada}T${formData.horarioSolicitado}:00`;
-
+  
     const endDate = new Date(startDateTime);
     endDate.setHours(endDate.getHours() + 1);
     const endHours = endDate.getHours().toString().padStart(2, '0');
     const endMinutes = endDate.getMinutes().toString().padStart(2, '0');
     const endDateTimeFormatted = `${formData.dataSolicitada}T${endHours}:${endMinutes}:00`;
-
+  
     const newEventData = {
       title: `${formData.pacienteNome} - ${formData.category}`,
       start: startDateTime,
@@ -417,17 +426,17 @@ const CalendarPage: React.FC = () => {
       matricula: formData.matricula || '',
       clinic: formData.category || '',
     };
-
+  
     if (isDateLocked(formData.dataSolicitada!, formData.category!)) {
       alert('Esta data está bloqueada para a clínica selecionada.');
       return;
     }
-
+  
     if (isTimeLocked(formData.dataSolicitada!, formData.horarioSolicitado!, formData.category!)) {
       alert('Este horário está bloqueado para a clínica selecionada.');
       return;
     }
-
+  
     try {
       if (isEditing && selectedEvent) {
         const response = await api.put(`/api/events/${selectedEvent.id}`, newEventData);
@@ -443,7 +452,7 @@ const CalendarPage: React.FC = () => {
           setEvents((prevEvents) => [...prevEvents, newEvent]);
         }
       }
-
+  
       setModalIsOpen(false);
       setSelectedEvent(null);
       setFormData({});
@@ -652,19 +661,19 @@ const CalendarPage: React.FC = () => {
       if (!inputValue) {
         return [];
       }
-
+  
       try {
-        const response = await api.get('/api/espera/search', {
+        const response = await api.get('/api/pacientes/search', {
           params: { q: inputValue },
         });
         const data: PatientSearchResult[] = response.data;
-
+  
         const options = data.map((patient) => ({
           value: patient.id,
           label: `${patient.nome} (${patient.matricula})`,
           clinic: patient.clinic,
         }));
-
+  
         return options;
       } catch (error) {
         console.error('Erro ao buscar pacientes:', error);
@@ -681,14 +690,17 @@ const CalendarPage: React.FC = () => {
     if (actionMeta.action === 'create-option' && option) {
       const [nome, matricula] = option.label.split('(');
       const trimmedMatricula = matricula?.replace(')', '').trim() || '';
+      const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`; // Concatenar nome e matrícula
+  
       setSelectedPatientOption({
         value: '',
-        label: `${nome.trim()} (${trimmedMatricula})`,
+        label: pacienteNomeCompleto,
         matricula: trimmedMatricula,
+        clinic: '', // Se aplicável
       });
       setFormData({
         ...formData,
-        pacienteNome: nome.trim(),
+        pacienteNome: pacienteNomeCompleto, // Atualizar com nome completo
         matricula: trimmedMatricula,
         patientId: '',
         clinic: '',
@@ -698,9 +710,11 @@ const CalendarPage: React.FC = () => {
       if (option) {
         const [nome, matricula] = option.label.split('(');
         const trimmedMatricula = matricula?.replace(')', '').trim() || '';
+        const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`; // Concatenar nome e matrícula
+  
         setFormData({
           ...formData,
-          pacienteNome: nome.trim(),
+          pacienteNome: pacienteNomeCompleto, // Atualizar com nome completo
           matricula: trimmedMatricula,
           patientId: option.value,
           clinic: option.clinic || '',
@@ -710,29 +724,57 @@ const CalendarPage: React.FC = () => {
       }
     }
   };
+  
 
   useEffect(() => {
-    if (isEditing && selectedEvent?.patientId) {
-      const fetchPatient = async () => {
-        try {
-          const response = await api.get('/api/espera/search', {
-            params: { q: selectedEvent.patientId },
-          });
-          const patients: PatientSearchResult[] = response.data;
-          const patient = patients.find((p) => p.id === selectedEvent.patientId);
-          if (patient) {
+    if (isEditing) {
+      if (selectedEvent?.patientId) {
+        const fetchPatient = async () => {
+          try {
+            const response = await api.get('/api/pacientes/search', {
+              params: { q: selectedEvent.patientId },
+            });
+            const patients: PatientSearchResult[] = response.data;
+            const patient = patients.find((p) => p.id === selectedEvent.patientId);
+            if (patient) {
+              setSelectedPatientOption({
+                value: patient.id,
+                label: `${patient.nome} (${patient.matricula})`,
+                clinic: patient.clinic || '',
+                matricula: patient.matricula || '',
+              });
+            } else {
+              // Caso não encontre o paciente, definir com base em pacienteNome e matricula
+              setSelectedPatientOption({
+                value: '',
+                label: selectedEvent.pacienteNome || '',
+                clinic: selectedEvent.clinic || '',
+                matricula: selectedEvent.matricula || '',
+              });
+            }
+          } catch (error) {
+            console.error('Erro ao buscar paciente para edição:', error);
+            // Em caso de erro, definir com base em pacienteNome e matricula
             setSelectedPatientOption({
-              value: patient.id,
-              label: `${patient.nome} (${patient.matricula})`,
-              clinic: patient.clinic,
-              matricula: patient.matricula,
+              value: '',
+              label: selectedEvent.pacienteNome || '',
+              clinic: selectedEvent.clinic || '',
+              matricula: selectedEvent.matricula || '',
             });
           }
-        } catch (error) {
-          console.error('Erro ao buscar paciente para edição:', error);
-        }
-      };
-      fetchPatient();
+        };
+        fetchPatient();
+      } else if (selectedEvent?.pacienteNome) {
+        // Se não houver patientId, mas houver pacienteNome
+        setSelectedPatientOption({
+          value: '',
+          label: selectedEvent.pacienteNome || '',
+          clinic: selectedEvent.clinic || '',
+          matricula: selectedEvent.matricula || '',
+        });
+      } else {
+        setSelectedPatientOption(null);
+      }
     }
   }, [isEditing, selectedEvent]);
 
@@ -1281,7 +1323,7 @@ const CalendarPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block mb-1 font-semibold text-gray-700">Horário Solicitado:</label>
+                <label className="block mb-1 font-semibold text-gray-700">Horário Agendado:</label>
                 <input
                   type="time"
                   value={formData.horarioSolicitado || ''}

@@ -39,6 +39,8 @@ interface InformacoesGeraisProps {
   // Contato
   telResidencial: string;
   setTelResidencial: (value: string) => void;
+  celular: string; // Adicionado
+  setCelular: (value: string) => void; // Adicionado
 
   // Acompanhante
   hasCompanion: boolean;
@@ -87,6 +89,8 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
   // Contato
   telResidencial,
   setTelResidencial,
+  celular, // Adicionado
+  setCelular, // Adicionado
 
   // Acompanhante
   hasCompanion,
@@ -336,14 +340,14 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
       {/* Seção Contato */}
       <div className="mb-8">
         <h3 className="text-xl font-semibold text-gray-600 mb-4">Contato</h3>
-        <div className="grid grid-cols-1 md:grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Tel Residencial */}
           <div>
             <label htmlFor="telResidencial" className="block text-gray-700">
               Tel Residencial
             </label>
             <InputMask
-              mask="(99) 9999-9999"
+              mask="(99) 99999-9999"
               value={telResidencial}
               onChange={(e) => setTelResidencial(e.target.value)}
             >
@@ -359,8 +363,30 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
             </InputMask>
           </div>
 
-          {/* Paciente com Acompanhante */}
+          {/* Celular */}
           <div>
+            <label htmlFor="celular" className="block text-gray-700">
+              Celular
+            </label>
+            <InputMask
+              mask="(99) 99999-9999"
+              value={celular}
+              onChange={(e) => setCelular(e.target.value)}
+            >
+              {(inputProps: any) => (
+                <input
+                  {...inputProps}
+                  type="tel"
+                  id="celular"
+                  className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
+                  placeholder="(XX) XXXXX-XXXX"
+                />
+              )}
+            </InputMask>
+          </div>
+
+          {/* Paciente com Acompanhante */}
+          <div className="md:col-span-2">
             <label htmlFor="hasCompanion" className="flex items-center space-x-2 text-gray-700">
               <input
                 type="checkbox"

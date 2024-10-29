@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { useState, useEffect, Fragment } from 'react';
+import React, { useState, useEffect, Fragment, useCallback } from 'react';
 import axios, { AxiosInstance } from 'axios';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -12,12 +12,9 @@ import 'jspdf-autotable';
 import {
   FaDownload,
   FaFilePdf,
-  FaList,
-  FaTimes,
   FaSortUp,
   FaSortDown,
 } from 'react-icons/fa';
-import { Dialog, Transition } from '@headlessui/react';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { Pie, Bar } from 'react-chartjs-2';
@@ -51,13 +48,6 @@ interface Vinculos {
   check?: string;
 }
 
-interface ChecklistLog {
-  id: string;
-  date: string;
-  pdfName: string;
-  generatedAt: string;
-}
-
 type SortConfig = {
   key: keyof Vinculos;
   direction: 'ascending' | 'descending';
@@ -68,12 +58,11 @@ const CheckPage: React.FC = () => {
   const [reservations, setReservations] = useState<Vinculos[]>([]);
   const [filteredReservations, setFilteredReservations] = useState<Vinculos[]>([]);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [checklistLogs, setChecklistLogs] = useState<ChecklistLog[]>([]);
-  const [isLogModalOpen, setIsLogModalOpen] = useState<boolean>(false);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [sortConfig, setSortConfig] = useState<SortConfig>(null);
   const [categoriaFilter, setCategoriaFilter] = useState<string>('');
-  const { register, handleSubmit } = useForm();
+  const [periodoFilter, setPeriodoFilter] = useState<string>(''); // Novo estado para filtro de período
+  const { register, handleSubmit, reset } = useForm();
 
   const itemsPerPage = 10;
   const [currentPage, setCurrentPage] = useState<number>(0);
@@ -83,6 +72,7 @@ const CheckPage: React.FC = () => {
       try {
         const response = await api.get<Vinculos[]>('/api/events');
         const data: Vinculos[] = response.data;
+        console.log('Dados das reservas:', data); // Debug
         setReservations(data);
       } catch (error: any) {
         console.error('Erro ao buscar reservas:', error);
@@ -105,38 +95,26 @@ const CheckPage: React.FC = () => {
       let filtered = reservations.filter(
         (reservation) => reservation.dataSolicitada === selectedDateString
       );
+      console.log('Após filtro de data:', filtered); // Debug
+
       if (categoriaFilter) {
         filtered = filtered.filter(
-          (reservation) => reservation.category === categoriaFilter
+          (reservation) => reservation.category?.toLowerCase() === categoriaFilter.toLowerCase()
         );
+        console.log('Após filtro de categoria:', filtered); // Debug
+      }
+      if (periodoFilter) {
+        filtered = filtered.filter(
+          (reservation) => reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase()
+        );
+        console.log('Após filtro de período:', filtered); // Debug
       }
       setFilteredReservations(filtered);
       setCurrentPage(0);
     } else {
       setFilteredReservations([]);
     }
-  }, [selectedDate, reservations, categoriaFilter]);
-
-  useEffect(() => {
-    const fetchLogs = async () => {
-      try {
-        const response = await api.get<ChecklistLog[]>('/api/logs');
-        const logs: ChecklistLog[] = response.data;
-        setChecklistLogs(logs);
-      } catch (error: any) {
-        console.error('Erro ao buscar logs:', error);
-        if (error.response) {
-          toast.error(`Erro: ${error.response.status} - ${error.response.data.detail || 'Erro no servidor.'}`);
-        } else if (error.request) {
-          toast.error('Erro de rede. Por favor, verifique sua conexão.');
-        } else {
-          toast.error('Ocorreu um erro inesperado.');
-        }
-      }
-    };
-
-    fetchLogs();
-  }, []);
+  }, [selectedDate, reservations, categoriaFilter, periodoFilter]);
 
   const onSubmit = async (data: any) => {
     setIsGenerating(true);
@@ -164,26 +142,14 @@ const CheckPage: React.FC = () => {
         updatedReservations.filter(
           (reservation) =>
             reservation.dataSolicitada === selectedDate?.toISOString().split('T')[0] &&
-            (categoriaFilter ? reservation.category === categoriaFilter : true)
+            (categoriaFilter ? reservation.category?.toLowerCase() === categoriaFilter.toLowerCase() : true) &&
+            (periodoFilter ? reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase() : true)
         )
       );
       toast.success('Check-List atualizado com sucesso!');
 
-      const timestamp = new Date().toLocaleString();
-      const pdfName = `Relatorio_CheckList_${formatDate(
-        selectedDate?.toISOString().split('T')[0]
-      )}_${Date.now()}.pdf`;
-      const newLogData = {
-        date: selectedDate?.toISOString().split('T')[0] || '',
-        pdfName,
-        generatedAt: timestamp,
-      };
-
-      const response = await api.post<ChecklistLog>('/api/logs', newLogData);
-      const newLog: ChecklistLog = response.data;
-      setChecklistLogs([newLog, ...checklistLogs]);
-
       generateReport();
+      reset(); // Opcional: Resetar o formulário após a submissão
     } catch (error: any) {
       console.error('Erro ao atualizar check-list:', error);
       if (error.response) {
@@ -203,10 +169,10 @@ const CheckPage: React.FC = () => {
       return;
     }
 
-    const report = filteredReservations.filter((reservation) => reservation.check === 'SIM');
+    const report = filteredReservations; // Gera o relatório com todas as reservas filtradas
 
     if (report.length === 0) {
-      toast.warn('Nenhuma reserva marcada como "SIM" para a data selecionada.');
+      toast.warn('Nenhuma reserva encontrada para a data selecionada.');
       return;
     }
 
@@ -219,7 +185,7 @@ const CheckPage: React.FC = () => {
       22
     );
 
-    const tableColumn = ['Nome do Aluno', 'Nome do Paciente', 'Categoria', 'Horário Solicitado'];
+    const tableColumn = ['Nome do Aluno', 'Nome do Paciente', 'Categoria', 'Período', 'Horário Solicitado'];
     const tableRows: any[] = [];
 
     report.forEach((reservation) => {
@@ -227,6 +193,7 @@ const CheckPage: React.FC = () => {
         reservation.alunoNome,
         reservation.pacienteNome,
         reservation.category || '',
+        reservation.periodo || '', // Incluir período no relatório
         reservation.horarioSolicitado || '',
       ];
       tableRows.push(reservationData);
@@ -251,14 +218,6 @@ const CheckPage: React.FC = () => {
     return `${day}/${month}/${year}`;
   };
 
-  const openLogModal = () => {
-    setIsLogModalOpen(true);
-  };
-
-  const closeLogModal = () => {
-    setIsLogModalOpen(false);
-  };
-
   const requestSort = (key: keyof Vinculos) => {
     let direction: 'ascending' | 'descending' = 'ascending';
     if (sortConfig && sortConfig.key === key && sortConfig.direction === 'ascending') {
@@ -272,10 +231,13 @@ const CheckPage: React.FC = () => {
 
     if (sortConfig !== null) {
       sortableReservations.sort((a, b) => {
-        if ((a[sortConfig.key] || '') < (b[sortConfig.key] || '')) {
+        const aValue = (a[sortConfig.key] || '').toLowerCase();
+        const bValue = (b[sortConfig.key] || '').toLowerCase();
+
+        if (aValue < bValue) {
           return sortConfig.direction === 'ascending' ? -1 : 1;
         }
-        if ((a[sortConfig.key] || '') > (b[sortConfig.key] || '')) {
+        if (aValue > bValue) {
           return sortConfig.direction === 'ascending' ? 1 : -1;
         }
         return 0;
@@ -290,7 +252,8 @@ const CheckPage: React.FC = () => {
       (reservation.alunoNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
         reservation.pacienteNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (reservation.category || '').toLowerCase().includes(searchTerm.toLowerCase())) &&
-      (categoriaFilter ? reservation.category === categoriaFilter : true)
+      (categoriaFilter ? reservation.category?.toLowerCase() === categoriaFilter.toLowerCase() : true) &&
+      (periodoFilter ? reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase() : true)
   );
 
   const pageCount = Math.ceil(filteredAndSearchedReservations.length / itemsPerPage);
@@ -316,28 +279,17 @@ const CheckPage: React.FC = () => {
       {
         label: 'Distribuição de Categorias',
         data: Object.values(categoryCountsInterface),
-        backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A', '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56', '#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A', '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56'],
+        backgroundColor: [
+          '#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A',
+          '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56',
+          '#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A',
+          '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56'
+        ],
         hoverBackgroundColor: [
-          '#FF6384CC',
-          '#36A2EBCC',
-          '#FFCE56CC',
-          '#8A2BE2CC',
-          '#00FA9ACC',
-          '#FF9F40CC',
-          '#4BC0C0CC',
-          '#9966FFCC',
-          '#C9CBCFCC',
-          '#FFCD56CC',
-          '#FF6384CC',
-          '#36A2EBCC',
-          '#FFCE56CC',
-          '#8A2BE2CC',
-          '#00FA9ACC',
-          '#FF9F40CC',
-          '#4BC0C0CC',
-          '#9966FFCC',
-          '#C9CBCFCC',
-          '#FFCD56CC',
+          '#FF6384CC', '#36A2EBCC', '#FFCE56CC', '#8A2BE2CC', '#00FA9ACC',
+          '#FF9F40CC', '#4BC0C0CC', '#9966FFCC', '#C9CBCFCC', '#FFCD56CC',
+          '#FF6384CC', '#36A2EBCC', '#FFCE56CC', '#8A2BE2CC', '#00FA9ACC',
+          '#FF9F40CC', '#4BC0C0CC', '#9966FFCC', '#C9CBCFCC', '#FFCD56CC'
         ],
       },
     ],
@@ -354,6 +306,7 @@ const CheckPage: React.FC = () => {
     "DIAGNÓSTICO BUCAL",
     "DENTÍSTICA",
     "ESTOMATOLOGIA",
+    "ESTÉTICA BRANCA E VERMELHA",
     "ENDODONTIA",
     "GERIATRIA",
     "ODONTOPEDIATRIA",
@@ -365,6 +318,13 @@ const CheckPage: React.FC = () => {
     "RADIOLOGIA",
   ];
 
+  const periodos = [
+    { label: 'Todos os Períodos', value: '' }, // Opção para todos os períodos
+    { label: 'Matutino', value: 'Matutino' },
+    { label: 'Vespertino', value: 'Vespertino' },
+    { label: 'Noturno', value: 'Noturno' },
+  ];
+
   return (
     <div className="min-h-screen w-full bg-gray-100 p-0">
       <ToastContainer />
@@ -373,14 +333,6 @@ const CheckPage: React.FC = () => {
           <h1 className="text-3xl font-extrabold text-center md:text-left">
             Sistema de Verificação - Check-List
           </h1>
-          <div className="flex items-center mt-4 md:mt-0">
-            <button
-              onClick={openLogModal}
-              className="flex items-center px-4 py-2 bg-indigo-500 hover:bg-indigo-700 text-white rounded-lg shadow transition duration-200"
-            >
-              <FaList className="mr-2" /> Ver Logs
-            </button>
-          </div>
         </header>
 
         <main className="flex-1 overflow-y-auto p-6">
@@ -406,6 +358,20 @@ const CheckPage: React.FC = () => {
                 {categorias.map((categoria) => (
                   <option key={categoria} value={categoria}>
                     {categoria}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex-1 w-full">
+              <label className="block text-gray-700 mb-2 font-semibold">Filtrar por Período:</label>
+              <select
+                value={periodoFilter}
+                onChange={(e) => setPeriodoFilter(e.target.value)}
+                className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
+              >
+                {periodos.map((periodo) => (
+                  <option key={periodo.value || 'todos'} value={periodo.value}>
+                    {periodo.label}
                   </option>
                 ))}
               </select>
@@ -447,7 +413,7 @@ const CheckPage: React.FC = () => {
 
           {selectedDate && (
             <form onSubmit={handleSubmit(onSubmit)} className="flex-1 flex flex-col">
-              <div className="flex items-center mb-6 w-full">
+              <div className="flex items-center mb-6 w-full space-x-4">
                 <input
                   type="text"
                   placeholder="Pesquisar por Aluno, Paciente ou Categoria"
@@ -513,6 +479,20 @@ const CheckPage: React.FC = () => {
                                 ))}
                             </div>
                           </th>
+                          <th
+                            className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                            onClick={() => requestSort('periodo')}
+                          >
+                            <div className="flex items-center">
+                              Período
+                              {sortConfig?.key === 'periodo' &&
+                                (sortConfig.direction === 'ascending' ? (
+                                  <FaSortUp className="ml-1" />
+                                ) : (
+                                  <FaSortDown className="ml-1" />
+                                ))}
+                            </div>
+                          </th>
                           <th className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
                             Horário
                           </th>
@@ -548,10 +528,13 @@ const CheckPage: React.FC = () => {
                               {reservation.category}
                             </td>
                             <td className="px-4 py-3 border-b border-gray-200">
+                              {reservation.periodo}
+                            </td>
+                            <td className="px-4 py-3 border-b border-gray-200">
                               {reservation.horarioSolicitado}
                             </td>
                             <td className="px-4 py-3 border-b border-gray-200">
-                              {reservation.presenceStatus}
+                              {reservation.presenceStatus || 'Não Informado'}
                             </td>
                             <td className="px-4 py-3 border-b border-gray-200 text-center">
                               {reservation.check === 'SIM' ? (
@@ -709,110 +692,6 @@ const CheckPage: React.FC = () => {
             </form>
           )}
         </main>
-
-        <Transition appear show={isLogModalOpen} as={Fragment}>
-          <Dialog as="div" className="relative z-50" onClose={closeLogModal}>
-            <Transition.Child
-              as={Fragment}
-              enter="ease-out duration-300"
-              enterFrom="opacity-0"
-              enterTo="opacity-100"
-              leave="ease-in duration-200"
-              leaveFrom="opacity-100"
-              leaveTo="opacity-0"
-            >
-              <div className="fixed inset-0 bg-black bg-opacity-30" />
-            </Transition.Child>
-
-            <div className="fixed inset-0 overflow-y-auto">
-              <div className="flex items-center justify-center min-h-full p-4 text-center">
-                <Transition.Child
-                  as={Fragment}
-                  enter="ease-out duration-300"
-                  enterFrom="opacity-0 scale-95"
-                  enterTo="opacity-100 scale-100"
-                  leave="ease-in duration-200"
-                  leaveFrom="opacity-100 scale-100"
-                  leaveTo="opacity-0 scale-95"
-                >
-                  <Dialog.Panel className="w-full max-w-4xl transform overflow-hidden rounded-lg bg-white p-6 text-left align-middle shadow-xl transition-all">
-                    <div className="flex justify-between items-center mb-6">
-                      <Dialog.Title as="h3" className="text-2xl font-semibold text-gray-800">
-                        Log de Checklists Gerados
-                      </Dialog.Title>
-                      <button
-                        onClick={closeLogModal}
-                        className="text-gray-500 hover:text-gray-700 focus:outline-none"
-                      >
-                        <FaTimes size={20} />
-                      </button>
-                    </div>
-
-                    {checklistLogs.length === 0 ? (
-                      <p className="text-gray-600">Nenhum check-list foi gerado ainda.</p>
-                    ) : (
-                      <div>
-                        <div className="overflow-x-auto mb-6">
-                          <table className="min-w-full bg-white border rounded-lg shadow">
-                            <thead>
-                              <tr className="bg-gray-50">
-                                <th className="px-6 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                  Data
-                                </th>
-                                <th className="px-6 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                  Gerado Em
-                                </th>
-                                <th className="px-6 py-3 border-b border-gray-200 text-center text-sm font-semibold text-gray-700 uppercase tracking-wider">
-                                  Ação
-                                </th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {checklistLogs.map((log) => (
-                                <tr
-                                  key={log.id}
-                                  className="hover:bg-gray-100 transition duration-200"
-                                >
-                                  <td className="px-6 py-4 border-b border-gray-200">
-                                    {formatDate(log.date)}
-                                  </td>
-                                  <td className="px-6 py-4 border-b border-gray-200">
-                                    {log.generatedAt}
-                                  </td>
-                                  <td className="px-6 py-4 border-b border-gray-200 text-center">
-                                    <button
-                                      onClick={() => {
-                                        const logDate = new Date(log.date);
-                                        setSelectedDate(logDate);
-                                        generateReport();
-                                      }}
-                                      className="flex items-center justify-center text-blue-600 hover:text-blue-800 transition duration-200"
-                                    >
-                                      <FaDownload className="mr-1" /> Baixar PDF
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        <div className="bg-blue-50 p-6 rounded-lg shadow-lg">
-                          <h3 className="text-xl font-semibold text-blue-700 mb-4">Estatísticas</h3>
-                          <p className="text-gray-700 mb-2">
-                            Total de Checklists Gerados: {checklistLogs.length}
-                          </p>
-                          <p className="text-gray-700">
-                            Último Check-List Gerado: {checklistLogs[0]?.generatedAt}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </Dialog.Panel>
-                </Transition.Child>
-              </div>
-            </div>
-          </Dialog>
-        </Transition>
       </div>
     </div>
   );

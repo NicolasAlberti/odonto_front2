@@ -513,6 +513,8 @@ const CadastroPage = () => {
                 // Contato
                 telResidencial={telResidencial}
                 setTelResidencial={setTelResidencial}
+                celular={celular} // Adicionado
+                setCelular={setCelular} // Adicionado
 
                 // Acompanhante
                 hasCompanion={hasCompanion}

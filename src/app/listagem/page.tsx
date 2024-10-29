@@ -36,6 +36,7 @@ interface Patient {
   id: string;
   isTitular: boolean;
   arcada: string;
+  clinicas?: string[];
   status: string;
   consultaBloqueada: boolean;
   dataCadastro: string;
@@ -61,7 +62,7 @@ interface Patient {
   email: string;
   operadora: string;
   observacao: string;
-  clinica?: string; // Adicionado para armazenar a clínica quando o paciente está na lista de espera
+  clinica?: string;
 }
 
 const ListagemPage = () => {
@@ -72,6 +73,9 @@ const ListagemPage = () => {
   const [editedPatient, setEditedPatient] = useState<Patient | null>(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState("ATIVO");
+
+
+  
 
   const [isWaitingListModalOpen, setIsWaitingListModalOpen] = useState(false);
   const [clinicOptions, setClinicOptions] = useState<string[]>([
@@ -84,6 +88,7 @@ const ListagemPage = () => {
     "CLÍNICA INFANTIL",
     "DIAGNÓSTICO BUCAL",
     "DENTÍSTICA",
+    "ESTÉTICA BRANCA E VERMELHA",
     "ESTOMATOLOGIA",
     "ENDODONTIA",
     "GERIATRIA",
@@ -116,6 +121,7 @@ const ListagemPage = () => {
         params: {
           nome: searchQuery,
           matricula: searchQuery,
+          cpf: searchQuery,
           status: statusFilter !== "Todos" ? statusFilter : undefined,
           skip: skip,
           limit: pageSize,
@@ -267,14 +273,27 @@ const ListagemPage = () => {
         clinic: selectedClinic,
       });
 
-      // Criar uma nova entrada de paciente com a nova clínica
       const newPatient: Patient = {
         ...patientToWait,
         status: "Na Lista de Espera",
         clinica: selectedClinic,
       };
-
-      setPatients((prevPatients) => [...prevPatients, newPatient]);
+      setPatients((prevPatients) =>
+        prevPatients.map((p) => {
+          if (p.id === patientToWait.id) {
+            const newClinicas = p.clinicas ? [...p.clinicas] : [];
+            if (!newClinicas.includes(selectedClinic)) {
+              newClinicas.push(selectedClinic);
+            }
+            return {
+              ...p,
+              status: "Na Lista de Espera",
+              clinicas: newClinicas,
+            };
+          }
+          return p;
+        })
+      );
 
       setIsWaitingListModalOpen(false);
       setSelectedClinic("");
@@ -329,7 +348,7 @@ const ListagemPage = () => {
               />
               <input
                 type="text"
-                placeholder="Pesquisar por nome ou matrícula..."
+                placeholder="Pesquisar por nome, matrícula ou CPF..."
                 value={searchQuery}
                 onChange={handleSearchChange}
                 className="w-full pl-14 pr-6 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
@@ -383,146 +402,141 @@ const ListagemPage = () => {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto grid grid-cols-1 gap-8">
-        {patients.length === 0 ? (
-          <p className="text-center text-gray-500">Nenhum paciente encontrado.</p>
-        ) : (
-          patients.map((patient, index) => (
-            <div
-              key={`${patient.id}-${index}`}
-              className={`${getCardClass(
-                patient.status
-              )} rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 p-6`}
-            >
-              <div className="flex items-center mb-4">
-                <div className="w-16 h-16 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
-                  {patient.avatar ? (
-                    <img
-                      src={patient.avatar}
-                      alt={patient.nome}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-2xl text-blue-600 font-bold">
-                      {patient.nome.charAt(0)}
-                    </span>
-                  )}
-                </div>
-                <div className="ml-6">
-                  <h3 className="text-2xl font-semibold text-gray-800">
-                    {patient.nome}
-                  </h3>
-                  <p className="text-gray-500">{patient.profissao}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center">
-                  <FiCalendar className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Nascimento:</strong> {patient.nascimento}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>CPF:</strong> {patient.cpf}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiPhone className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Celular:</strong> {patient.telResidencial}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Profissão:</strong> {patient.profissao}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiUser className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Status:</strong> {patient.status}
-                  </span>
-                </div>
-                {patient.status === "Na Lista de Espera" && patient.clinica && (
-                  <div className="flex items-center">
-                    <FiHome className="text-blue-600 mr-2" size={20} />
-                    <span className="text-gray-700">
-                      <strong>Clínica:</strong> {patient.clinica}
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center">
-                  <FiFileText className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Observações:</strong>{" "}
-                    {patient.observacoes || "Nenhuma"}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4">
-                <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                  Endereço Residencial
-                </h4>
-                <div className="flex items-center">
-                  <FiHome className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    {patient.residencial.endereco}, Nº{" "}
-                    {patient.residencial.numero},{" "}
-                    {patient.residencial.complemento || "Sem complemento"},{" "}
-                    {patient.residencial.bairro}, {patient.residencial.cidade} -{" "}
-                    {patient.residencial.uf}, CEP: {patient.residencial.cep}
-                  </span>
-                </div>
-              </div>
-              {patient.comercial &&
-                patient.comercial.endereco &&
-                patient.comercial.endereco !== "" && (
-                  <div className="mt-4">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Endereço Comercial
-                    </h4>
-                    <div className="flex items-center">
-                      <FiMapPin className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        {patient.comercial.endereco}, Nº{" "}
-                        {patient.comercial.numero},{" "}
-                        {patient.comercial.complemento || "Sem complemento"},{" "}
-                        {patient.comercial.bairro}, {patient.comercial.cidade} -{" "}
-                        {patient.comercial.uf}, CEP: {patient.comercial.cep}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              <div className="mt-6 flex justify-end space-x-4">
-                <button
-                  onClick={() => handlePatientClick(patient.id, patient.clinica)}
-                  className="flex items-center text-blue-600 hover:text-blue-800"
-                >
-                  <FiEye className="mr-2" size={20} /> Detalhes
-                </button>
-                {patient.status !== "Na Lista de Espera" ? (
-                  <button
-                    onClick={() => handleAddToWaitingList(patient)}
-                    className="flex items-center text-yellow-600 hover:text-yellow-800"
-                  >
-                    <FiUser className="mr-2" size={20} /> Lista de Espera
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => handleAddToWaitingList(patient)}
-                    className="flex items-center text-green-600 hover:text-green-800"
-                  >
-                    <FiUser className="mr-2" size={20} /> Nova Lista de Espera
-                  </button>
-                )}
+  <div className="max-w-7xl mx-auto grid grid-cols-1 gap-8">
+  {patients.length === 0 ? (
+    <p className="text-center text-gray-500">Nenhum paciente encontrado.</p>
+  ) : (
+    patients.map((patient, index) => (
+      <div
+        key={`${patient.id}-${index}`}
+        className={`${getCardClass(patient.status)} rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 p-6`}
+      >
+        <div className="mb-4">
+          <span className="text-lg font-bold">Matrícula: {patient.matricula}</span>
+        </div>
+        <div className="flex items-center mb-4">
+          <div className="w-16 h-16 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
+            {patient.avatar ? (
+              <img
+                src={patient.avatar}
+                alt={patient.nome}
+                className="w-full h-full rounded-full object-cover"
+              />
+            ) : (
+              <span className="text-2xl text-blue-600 font-bold">
+                {patient.nome.charAt(0)}
+              </span>
+            )}
+          </div>
+          <div className="ml-6">
+            <h3 className="text-2xl font-semibold text-gray-800">
+              {patient.nome}
+            </h3>
+            <p className="text-gray-500">{patient.profissao || "Nenhuma"}</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="flex items-center">
+            <FiCalendar className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>Nascimento:</strong> {new Date(patient.nascimento).toLocaleDateString()}
+            </span>
+          </div>
+          <div className="flex items-center">
+            <FiCreditCard className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>CPF:</strong> {patient.cpf}
+            </span>
+          </div>
+          <div className="flex items-center">
+            <FiPhone className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>Celular:</strong> {patient.celular || "Nenhum"}
+            </span>
+          </div>
+          <div className="flex items-center">
+            <FiBriefcase className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>Profissão:</strong> {patient.profissao || "Nenhuma"}
+            </span>
+          </div>
+          <div className="flex items-center">
+            <FiUser className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>Status:</strong> {patient.status}
+            </span>
+          </div>
+          <div className="flex items-center">
+            <FiFileText className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              <strong>Observações:</strong>{" "}
+              {patient.observacoes || "Nenhuma"}
+            </span>
+          </div>
+          {patient.status !== "ATIVO" && patient.clinicas && patient.clinicas.length > 0 && (
+            <div className="flex items-center col-span-1 md:col-span-2 mt-2">
+              <FiHome className="text-blue-600 mr-2" size={20} />
+              <span className="text-gray-700">
+                <strong>Clínicas:</strong> {patient.clinicas.join(", ")}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="mt-4">
+          <h4 className="text-lg font-semibold text-gray-800 mb-2">
+            Endereço Residencial
+          </h4>
+          <div className="flex items-center">
+            <FiHome className="text-blue-600 mr-2" size={20} />
+            <span className="text-gray-700">
+              {patient.residencial.endereco}, Nº {patient.residencial.numero},{" "}
+              {patient.residencial.complemento || "Sem complemento"}, {patient.residencial.bairro}, {patient.residencial.cidade} - {patient.residencial.uf}, CEP: {patient.residencial.cep || "Nenhum"}
+            </span>
+          </div>
+        </div>
+        {patient.comercial &&
+          patient.comercial.endereco &&
+          patient.comercial.endereco !== "" && (
+            <div className="mt-4">
+              <h4 className="text-lg font-semibold text-gray-800 mb-2">
+                Endereço Comercial
+              </h4>
+              <div className="flex items-center">
+                <FiMapPin className="text-blue-600 mr-2" size={20} />
+                <span className="text-gray-700">
+                  {patient.comercial.endereco}, Nº {patient.comercial.numero},{" "}
+                  {patient.comercial.complemento || "Sem complemento"}, {patient.comercial.bairro}, {patient.comercial.cidade} - {patient.comercial.uf}, CEP: {patient.comercial.cep || "Nenhum"}
+                </span>
               </div>
             </div>
-          ))
-        )}
+          )}
+        <div className="mt-6 flex justify-end space-x-4">
+          <button
+            onClick={() => handlePatientClick(patient.id)}
+            className="flex items-center text-blue-600 hover:text-blue-800"
+          >
+            <FiEye className="mr-2" size={20} /> Detalhes
+          </button>
+          <button
+            onClick={() => handleAddToWaitingList(patient)}
+            className={`flex items-center ${
+              patient.status !== "Na Lista de Espera"
+                ? "text-yellow-600 hover:text-yellow-800"
+                : "text-green-600 hover:text-green-800"
+            }`}
+          >
+            <FiUser className="mr-2" size={20} />{" "}
+            {patient.status !== "Na Lista de Espera"
+              ? "Lista de Espera"
+              : "Nova Lista de Espera"}
+          </button>
+        </div>
       </div>
+    ))
+  )}
+</div>
+
+
 
       {hasMore && patients.length > 0 && (
         <div className="max-w-7xl mx-auto mt-8 flex justify-center">
@@ -563,7 +577,6 @@ const ListagemPage = () => {
               {isEditing ? (
                 <>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Todos os campos de edição */}
                     <div>
                       <label className="block text-gray-700">Nome</label>
                       <input
@@ -844,12 +857,10 @@ const ListagemPage = () => {
                     </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Todos os campos de detalhes */}
                     <div className="flex items-center">
                       <FiCalendar className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Nascimento:</strong>{" "}
-                        {selectedPatient.nascimento}
+                        <strong>Nascimento:</strong> {selectedPatient.nascimento}
                       </span>
                     </div>
                     <div className="flex items-center">
@@ -861,15 +872,13 @@ const ListagemPage = () => {
                     <div className="flex items-center">
                       <FiPhone className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Celular:</strong>{" "}
-                        {selectedPatient.telResidencial}
+                        <strong>Celular:</strong> {selectedPatient.telResidencial}
                       </span>
                     </div>
                     <div className="flex items-center">
                       <FiBriefcase className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Profissão:</strong>{" "}
-                        {selectedPatient.profissao}
+                        <strong>Profissão:</strong> {selectedPatient.profissao}
                       </span>
                     </div>
                     <div className="flex items-center">
@@ -894,26 +903,22 @@ const ListagemPage = () => {
                         {selectedPatient.observacoes || "Nenhuma"}
                       </span>
                     </div>
-                    {/* Continue com os demais campos de detalhes */}
                     <div className="flex items-center">
                       <FiCreditCard className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Matrícula:</strong>{" "}
-                        {selectedPatient.matricula}
+                        <strong>Matrícula:</strong> {selectedPatient.matricula}
                       </span>
                     </div>
                     <div className="flex items-center">
                       <FiCreditCard className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Última Matrícula:</strong>{" "}
-                        {selectedPatient.ultimaMatricula}
+                        <strong>Última Matrícula:</strong> {selectedPatient.ultimaMatricula}
                       </span>
                     </div>
                     <div className="flex items-center">
                       <FiUser className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Estado Civil:</strong>{" "}
-                        {selectedPatient.estadoCivil}
+                        <strong>Estado Civil:</strong> {selectedPatient.estadoCivil}
                       </span>
                     </div>
                     <div className="flex items-center">
@@ -925,8 +930,7 @@ const ListagemPage = () => {
                     <div className="flex items-center">
                       <FiUser className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Nacionalidade:</strong>{" "}
-                        {selectedPatient.nacionalidade}
+                        <strong>Nacionalidade:</strong> {selectedPatient.nacionalidade}
                       </span>
                     </div>
                     <div className="flex items-center">
@@ -944,8 +948,7 @@ const ListagemPage = () => {
                     <div className="flex items-center">
                       <FiPhone className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        <strong>Operadora:</strong>{" "}
-                        {selectedPatient.operadora}
+                        <strong>Operadora:</strong> {selectedPatient.operadora}
                       </span>
                     </div>
                     <div className="flex items-center">
@@ -963,14 +966,8 @@ const ListagemPage = () => {
                     <div className="flex items-center">
                       <FiHome className="text-blue-600 mr-2" size={20} />
                       <span className="text-gray-700">
-                        {selectedPatient.residencial.endereco}, Nº{" "}
-                        {selectedPatient.residencial.numero},{" "}
-                        {selectedPatient.residencial.complemento ||
-                          "Sem complemento"},{" "}
-                        {selectedPatient.residencial.bairro},{" "}
-                        {selectedPatient.residencial.cidade} -{" "}
-                        {selectedPatient.residencial.uf}, CEP:{" "}
-                        {selectedPatient.residencial.cep}
+                        {selectedPatient.residencial.endereco}, Nº {selectedPatient.residencial.numero},{" "}
+                        {selectedPatient.residencial.complemento || "Sem complemento"}, {selectedPatient.residencial.bairro}, {selectedPatient.residencial.cidade} - {selectedPatient.residencial.uf}, CEP: {selectedPatient.residencial.cep}
                       </span>
                     </div>
                   </div>
@@ -984,14 +981,8 @@ const ListagemPage = () => {
                         <div className="flex items-center">
                           <FiMapPin className="text-blue-600 mr-2" size={20} />
                           <span className="text-gray-700">
-                            {selectedPatient.comercial.endereco}, Nº{" "}
-                            {selectedPatient.comercial.numero},{" "}
-                            {selectedPatient.comercial.complemento ||
-                              "Sem complemento"},{" "}
-                            {selectedPatient.comercial.bairro},{" "}
-                            {selectedPatient.comercial.cidade} -{" "}
-                            {selectedPatient.comercial.uf}, CEP:{" "}
-                            {selectedPatient.comercial.cep}
+                            {selectedPatient.comercial.endereco}, Nº {selectedPatient.comercial.numero},{" "}
+                            {selectedPatient.comercial.complemento || "Sem complemento"}, {selectedPatient.comercial.bairro}, {selectedPatient.comercial.cidade} - {selectedPatient.comercial.uf}, CEP: {selectedPatient.comercial.cep}
                           </span>
                         </div>
                       </div>

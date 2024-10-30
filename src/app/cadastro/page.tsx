@@ -7,6 +7,8 @@ import Image from "next/image";
 import { format } from "date-fns";
 import InformacoesGerais from "@/components/InformacoesGerais";
 import Endereco from "@/components/Endereco";
+import Modal from "@/components/Modal";
+import { saveAs } from "file-saver";
 
 interface Address {
   endereco: string;
@@ -18,8 +20,13 @@ interface Address {
   cep: string;
 }
 
+interface GenerateTermsResponse {
+  consent_data_pdf: string | null;
+  consent_explained_pdf: string | null;
+  minor_age_pdf: string | null;
+}
+
 const CadastroPage = () => {
-  // Estados Gerais
   const [isTitular, setIsTitular] = useState(false);
   const [arcada, setArcada] = useState("Permanente");
   const [status, setStatus] = useState("ATIVO");
@@ -53,21 +60,13 @@ const CadastroPage = () => {
   const [celular, setCelular] = useState("");
   const [operadora, setOperadora] = useState("");
   const [observacao, setObservacao] = useState("");
-
-  // Estados para Avatar
   const [avatar, setAvatar] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-
-  // Estados para Acompanhante
   const [hasCompanion, setHasCompanion] = useState(false);
   const [companionName, setCompanionName] = useState("");
   const [companionCPF, setCompanionCPF] = useState("");
   const [companionRG, setCompanionRG] = useState("");
-
-  // Estados para Abas
   const [activeTab, setActiveTab] = useState<"gerais" | "endereco">("gerais");
-
-  // Estados para Endereços
   const [residencial, setResidencial] = useState<Address>({
     endereco: "",
     numero: "",
@@ -77,7 +76,6 @@ const CadastroPage = () => {
     uf: "",
     cep: "",
   });
-
   const [comercial, setComercial] = useState<Address>({
     endereco: "",
     numero: "",
@@ -87,9 +85,14 @@ const CadastroPage = () => {
     uf: "",
     cep: "",
   });
-
-  // Estado para Pré-Página
   const [showPrePage, setShowPrePage] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [generatedTerms, setGeneratedTerms] = useState<GenerateTermsResponse>({
+    consent_data_pdf: null,
+    consent_explained_pdf: null,
+    minor_age_pdf: null,
+  });
+  const [currentPatientId, setCurrentPatientId] = useState<string | null>(null);
 
   useEffect(() => {
     const today = new Date();
@@ -199,12 +202,8 @@ const CadastroPage = () => {
     };
 
     const formData: any = {
-      isTitular,
-      arcada,
       status,
-      consultaBloqueada,
       dataCadastro,
-      dataRetorno,
       observacoes,
       nascimento,
       idade,
@@ -238,12 +237,14 @@ const CadastroPage = () => {
       companionName: hasCompanion ? companionName : null,
       companionCPF: hasCompanion ? companionCPF : null,
       companionRG: hasCompanion ? companionRG : null,
+      responsavel_nome: hasCompanion ? companionName : null,
+      responsavel_nascimento: hasCompanion ? companionCPF : null,
     };
 
     console.log("Form Data:", formData);
 
     try {
-      const response = await fetch("http://10.95.40.69:8000/api/cadastro", {
+      const response = await fetch("http://10.95.40.4:8000/api/cadastro", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -255,6 +256,8 @@ const CadastroPage = () => {
 
       if (response.ok) {
         alert("Cadastro realizado com sucesso!");
+        setCurrentPatientId(data.id);
+        setShowModal(true);
         handleDelete();
       } else {
         console.error("Erro ao realizar o cadastro:", data);
@@ -264,6 +267,47 @@ const CadastroPage = () => {
       console.error("Erro ao enviar o formulário:", error);
       alert("Erro ao enviar o formulário.");
     }
+  };
+
+  const handleGenerateTerms = async (selectedTerms: string[]) => {
+    if (!currentPatientId) return;
+
+    try {
+      const response = await fetch(`http://10.95.40.4:8000/api/generate_terms/${currentPatientId}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ terms: selectedTerms }),
+      });
+
+      const data: GenerateTermsResponse = await response.json();
+      console.log("Resposta do Backend:", data);
+
+      if (response.ok) {
+        setGeneratedTerms(data);
+        setShowModal(false);
+        if (data.consent_data_pdf) {
+          downloadPDF(`http://10.95.40.4:8000${data.consent_data_pdf}`, "TERMO_CONSENTIMENTO_TRATAMENTO_DE_DADOS.pdf");
+        }
+        if (data.consent_explained_pdf) {
+          downloadPDF(`http://10.95.40.4:8000${data.consent_explained_pdf}`, "TERMO_CONSENTIMENTO_LIVRE_E_ESCLARECIDO.pdf");
+        }
+        if (data.minor_age_pdf) {
+          downloadPDF(`http://10.95.40.4:8000${data.minor_age_pdf}`, "TERMO_DE_MENOR_DE_IDADE.pdf");
+        }
+      } else {
+        console.error("Erro ao gerar os termos:", data);
+        alert(data.detail || "Erro ao gerar os termos.");
+      }
+    } catch (error: any) {
+      console.error("Erro ao gerar os termos:", error);
+      alert("Erro ao gerar os termos.");
+    }
+  };
+
+  const downloadPDF = (url: string, filename: string) => {
+    saveAs(url, filename);
   };
 
   const handleDelete = () => {
@@ -478,7 +522,6 @@ const CadastroPage = () => {
           <div className="flex-grow">
             {activeTab === "gerais" ? (
               <InformacoesGerais
-                // Paciente
                 status={status}
                 setStatus={setStatus}
                 dataCadastro={dataCadastro}
@@ -486,8 +529,6 @@ const CadastroPage = () => {
                 setObservacoes={setObservacoes}
                 showObsField={showObsField}
                 setShowObsField={setShowObsField}
-
-                // Informações Pessoais
                 nascimento={nascimento}
                 setNascimento={setNascimento}
                 idade={idade}
@@ -505,18 +546,38 @@ const CadastroPage = () => {
                 setNacionalidade={setNacionalidade}
                 sexo={sexo}
                 setSexo={setSexo}
-
-                // Matrícula
-                matricula={matricula}
-                setMatricula={setMatricula}
-
-                // Contato
                 telResidencial={telResidencial}
                 setTelResidencial={setTelResidencial}
-                celular={celular} // Adicionado
-                setCelular={setCelular} // Adicionado
-
-                // Acompanhante
+                telComercial={telComercial}
+                setTelComercial={setTelComercial}
+                celular={celular}
+                setCelular={setCelular}
+                email={email}
+                setEmail={setEmail}
+                operadora={operadora}
+                setOperadora={setOperadora}
+                observacao={observacao}
+                setObservacao={setObservacao}
+                matricula={matricula}
+                setMatricula={setMatricula}
+                ultimaMatricula={ultimaMatricula}
+                setUltimaMatricula={setUltimaMatricula}
+                plano={plano}
+                setPlano={setPlano}
+                tabela={tabela}
+                setTabela={setTabela}
+                anamnese={anamnese}
+                setAnamnese={setAnamnese}
+                disciplina={disciplina}
+                setDisciplina={setDisciplina}
+                turma={turma}
+                setTurma={setTurma}
+                professor={professor}
+                setProfessor={setProfessor}
+                aluno1={aluno1}
+                setAluno1={setAluno1}
+                aluno2={aluno2}
+                setAluno2={setAluno2}
                 hasCompanion={hasCompanion}
                 setHasCompanion={setHasCompanion}
                 companionName={companionName}
@@ -537,7 +598,6 @@ const CadastroPage = () => {
             )}
           </div>
 
-          {/* Botões de Ação */}
           {activeTab === "gerais" && (
             <div className="flex flex-col md:flex-row justify-end space-y-4 md:space-y-0 md:space-x-4 mt-8">
               <button
@@ -557,6 +617,13 @@ const CadastroPage = () => {
             </div>
           )}
         </div>
+      )}
+
+      {showModal && (
+        <Modal
+          onClose={() => setShowModal(false)}
+          onConfirm={handleGenerateTerms}
+        />
       )}
     </div>
   );

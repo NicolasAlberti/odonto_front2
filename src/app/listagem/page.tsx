@@ -117,7 +117,7 @@ const ListagemPage = () => {
   const fetchPatients = async (page: number, reset: boolean = false) => {
     try {
       const skip = (page - 1) * pageSize;
-      const response = await axios.get("http://10.95.40.69:8000/api/pacientes", {
+      const response = await axios.get("http://10.95.40.4:8000/api/pacientes", {
         params: {
           nome: searchQuery,
           matricula: searchQuery,
@@ -151,7 +151,7 @@ const ListagemPage = () => {
   const handlePatientClick = async (id: string, clinic?: string) => {
     try {
       const response = await axios.get(
-        `http://10.95.40.69:8000/api/pacientes/${id}`
+        `http://10.95.40.4:8000/api/pacientes/${id}`
       );
       const patientData = response.data;
       if (clinic) {
@@ -176,7 +176,7 @@ const ListagemPage = () => {
 
     try {
       const response = await axios.put(
-        `http://10.95.40.69:8000/api/pacientes/${editedPatient.id}`,
+        `http://10.95.40.4:8000/api/pacientes/${editedPatient.id}`,
         editedPatient
       );
       setSelectedPatient(response.data);
@@ -203,7 +203,7 @@ const ListagemPage = () => {
 
     try {
       const response = await axios.delete(
-        `http://10.95.40.69:8000/api/pacientes/${selectedPatient.id}`
+        `http://10.95.40.4:8000/api/pacientes/${selectedPatient.id}`
       );
       if (response.status === 200) {
         setPatients((prevPatients) =>
@@ -268,7 +268,7 @@ const ListagemPage = () => {
     }
 
     try {
-      await axios.post("http://10.95.40.69:8000/api/espera", {
+      await axios.post("http://10.95.40.4:8000/api/espera", {
         patientId: patientToWait.id,
         clinic: selectedClinic,
       });

@@ -150,7 +150,7 @@ const customStyles = {
 };
 
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.69:8000',
+  baseURL: 'http://10.95.40.4:8000',
   timeout: 5000,
 });
 

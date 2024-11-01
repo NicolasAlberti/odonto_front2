@@ -14,7 +14,7 @@ const Modal: React.FC<ModalProps> = ({ onClose, onConfirm }) => {
   const terms = [
     "Termo de Consentimento de Tratamento de Dados",
     "Termo de Livre Esclarecimento",
-    "Termo de Menor de Idade",
+    
   ];
 
   const handleCheckboxChange = (term: string) => {

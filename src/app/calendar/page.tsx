@@ -8,9 +8,9 @@ import ptBrLocale from '@fullcalendar/core/locales/pt-br';
 import axios, { AxiosInstance } from 'axios';
 import Select from 'react-select';
 import AsyncCreatableSelect from 'react-select/async-creatable';
-import { AiOutlineLoading3Quarters, AiOutlineReload, AiOutlinePlus, AiOutlineEdit } from 'react-icons/ai';
+import { AiOutlineReload, AiOutlinePlus, AiOutlineEdit } from 'react-icons/ai';
 import { MdCheckCircle, MdCancel, MdAssignment } from 'react-icons/md';
-import { FiAlertTriangle } from 'react-icons/fi'; // Novo ícone para alerta
+import { FiAlertTriangle } from 'react-icons/fi';
 import Modal from 'react-modal';
 import debounce from 'lodash.debounce';
 
@@ -34,7 +34,7 @@ interface EventData {
   patientId?: string;
   matricula?: string;
   clinic?: string;
-  alertStatus?: 'active' | 'inactive'; // Nova propriedade para o status do alerta
+  alertStatus?: 'active' | 'inactive';
 }
 
 interface DisciplinaOption {
@@ -120,15 +120,15 @@ const disciplinaColors: { [key: string]: string } = {
   'RADIOLOGIA': '#D2691E',
 };
 
-const customStyles = {
-  // Defina seus estilos personalizados para o react-select aqui, se necessário
-};
+const customStyles = {};
 
+// Configuração da API Axios
 const api: AxiosInstance = axios.create({
   baseURL: 'http://10.95.40.4:8000',
   timeout: 5000,
 });
 
+// Componente Principal
 const CalendarPage: React.FC = () => {
   const [events, setEvents] = useState<EventData[]>([]);
   const [filteredEvents, setFilteredEvents] = useState<EventData[]>([]);
@@ -157,12 +157,10 @@ const CalendarPage: React.FC = () => {
   const [newLockedTimeStart, setNewLockedTimeStart] = useState<string>('09:00');
   const [newLockedTimeEnd, setNewLockedTimeEnd] = useState<string>('17:00');
 
-  // Estados separados para diferentes tipos de bloqueio
   const [selectedClinicsForBlockDay, setSelectedClinicsForBlockDay] = useState<DisciplinaOption[] | null>(null);
   const [selectedClinicsForBlockTime, setSelectedClinicsForBlockTime] = useState<DisciplinaOption[] | null>(null);
   const [selectedClinicsForBlockPeriod, setSelectedClinicsForBlockPeriod] = useState<DisciplinaOption[] | null>(null);
 
-  // Adição de estados para bloqueio de período de datas
   const [newLockedPeriodStart, setNewLockedPeriodStart] = useState<string>('');
   const [newLockedPeriodEnd, setNewLockedPeriodEnd] = useState<string>('');
 
@@ -177,12 +175,12 @@ const CalendarPage: React.FC = () => {
 
   const [blockedClinicsForDate, setBlockedClinicsForDate] = useState<string[]>([]);
 
-  // Defina filteredDisciplinaOptions antes de ser usado
   const filteredDisciplinaOptions = disciplinaOptions.map((option) => ({
     ...option,
     isDisabled: blockedClinicsForDate.includes(option.value),
   }));
 
+  // Função para buscar eventos da API
   const fetchEvents = useCallback(async () => {
     try {
       const response = await api.get('/api/events');
@@ -202,6 +200,7 @@ const CalendarPage: React.FC = () => {
     fetchEvents();
   }, [fetchEvents]);
 
+  // Função para buscar bloqueios da API
   const fetchLocks = useCallback(async () => {
     try {
       const response = await api.get('/api/bloqueios');
@@ -232,6 +231,7 @@ const CalendarPage: React.FC = () => {
     fetchLocks();
   }, [fetchLocks]);
 
+  // Filtragem dos eventos com base nos filtros selecionados
   useEffect(() => {
     let tempEvents = [...events];
 
@@ -271,6 +271,7 @@ const CalendarPage: React.FC = () => {
     setFilteredEvents(tempEvents);
   }, [selectedDisciplina, selectedDate, selectedPeriod, events]);
 
+  // Função para lidar com o clique em um evento
   const handleEventClick = (clickInfo: EventClickArg | EventData) => {
     let event: EventData | undefined;
 
@@ -304,6 +305,7 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Função para lidar com a seleção de uma data no calendário
   const handleDateSelect = (selectInfo: DateSelectArg) => {
     const selectedStart = new Date(selectInfo.start);
     const formattedDate = selectedStart.toISOString().split('T')[0];
@@ -313,7 +315,7 @@ const CalendarPage: React.FC = () => {
       dataSolicitada: formattedDate,
       horarioSolicitado: formattedTime,
       validatePresence: false,
-      createAlert: false, // Inicializar como false
+      createAlert: false,
     });
     setOriginalFormData({});
     setIsEditing(false);
@@ -321,6 +323,7 @@ const CalendarPage: React.FC = () => {
     setModalIsOpen(true);
   };
 
+  // Função para limpar todos os filtros
   const clearFilters = () => {
     setSelectedDisciplina(null);
     setSelectedDate(null);
@@ -331,6 +334,7 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Função para validar a presença
   const handleValidatePresence = async (
     eventId: string,
     status: 'present' | 'absent' | 'FJ'
@@ -359,6 +363,7 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Função para excluir um evento
   const handleDeleteEvent = async () => {
     if (!selectedEvent) return;
 
@@ -383,16 +388,15 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Função para submeter o formulário do modal
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validação dos campos obrigatórios
     if (!formData.dataSolicitada || !formData.horarioSolicitado || !formData.category || !formData.pacienteNome) {
       alert('Por favor, preencha todos os campos obrigatórios.');
       return;
     }
 
-    // Formatação das datas e horas
     const startDateTime = `${formData.dataSolicitada}T${formData.horarioSolicitado}:00`;
 
     const endDate = new Date(startDateTime);
@@ -401,7 +405,6 @@ const CalendarPage: React.FC = () => {
     const endMinutes = endDate.getMinutes().toString().padStart(2, '0');
     const endDateTimeFormatted = `${formData.dataSolicitada}T${endHours}:${endMinutes}:00`;
 
-    // Preparação dos dados do evento
     const newEventData = {
       title: `${formData.pacienteNome} - ${formData.category}`,
       start: startDateTime,
@@ -421,10 +424,9 @@ const CalendarPage: React.FC = () => {
       patientId: formData.patientId || '',
       matricula: formData.matricula || '',
       clinic: formData.category || '',
-      alertStatus: formData.createAlert ? (formData.alertStatus || 'active') : undefined, // Inclusão do status do alerta
+      alertStatus: formData.createAlert ? (formData.alertStatus || 'active') : undefined,
     };
 
-    // Verificações de bloqueio aprimoradas
     if (isDateLocked(formData.dataSolicitada!, formData.category!)) {
       alert('Esta data está bloqueada para a clínica selecionada.');
       return;
@@ -451,7 +453,6 @@ const CalendarPage: React.FC = () => {
         }
       }
 
-      // Resetar o formulário e fechar o modal
       setModalIsOpen(false);
       setSelectedEvent(null);
       setFormData({});
@@ -464,6 +465,7 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Funções para gerenciar bloqueios de dias, horários e períodos
   const handleAddLockedDay = async () => {
     if (!newLockedDate || !selectedClinicsForBlockDay || selectedClinicsForBlockDay.length === 0) {
       alert('Selecione uma data e pelo menos uma clínica para bloquear.');
@@ -471,9 +473,7 @@ const CalendarPage: React.FC = () => {
     }
 
     try {
-      // Iterar sobre cada clínica selecionada e enviar uma solicitação de bloqueio
       for (const clinic of selectedClinicsForBlockDay) {
-        // Verificar se já está bloqueado para evitar duplicatas
         if (lockedDays.some((ld) => ld.date === newLockedDate && ld.clinic === clinic.value)) {
           alert(`A data ${newLockedDate} já está bloqueada para a clínica ${clinic.label}.`);
           continue;
@@ -485,9 +485,7 @@ const CalendarPage: React.FC = () => {
           clinic: clinic.value,
         });
 
-        if (response.status === 200) {
-          // Opcional: Você pode coletar os novos bloqueios aqui se desejar
-        }
+        if (response.status === 200) {}
       }
 
       await fetchLocks();
@@ -520,9 +518,7 @@ const CalendarPage: React.FC = () => {
     }
 
     try {
-      // Iterar sobre cada clínica selecionada e enviar uma solicitação de bloqueio
       for (const clinic of selectedClinicsForBlockTime) {
-        // Verificar se já está bloqueado para evitar duplicatas
         if (
           lockedTimes.some(
             (lt) =>
@@ -546,9 +542,7 @@ const CalendarPage: React.FC = () => {
           clinic: clinic.value,
         });
 
-        if (response.status === 200) {
-          // Opcional: Você pode coletar os novos bloqueios aqui se desejar
-        }
+        if (response.status === 200) {}
       }
 
       await fetchLocks();
@@ -563,7 +557,6 @@ const CalendarPage: React.FC = () => {
     }
   };
 
-  // Nova Função: Bloquear Período de Datas
   const handleAddLockedPeriod = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -660,6 +653,7 @@ const CalendarPage: React.FC = () => {
     return times.some((lt) => time >= lt.startTime && time < lt.endTime);
   };
 
+  // Função para renderizar o conteúdo do evento no calendário
   const renderEventContent = (eventInfo: any) => {
     const { presenceStatus, alertStatus } = eventInfo.event.extendedProps;
 
@@ -690,6 +684,7 @@ const CalendarPage: React.FC = () => {
     );
   };
 
+  // Função para gerar eventos bloqueados para o calendário
   const generateBlockedEvents = () => {
     const blockedEvents: any[] = [];
 
@@ -722,6 +717,7 @@ const CalendarPage: React.FC = () => {
     return blockedEvents;
   };
 
+  // Eventos para o calendário
   const calendarEvents = useMemo(() => {
     return [
       ...filteredEvents.map((event) => ({
@@ -731,7 +727,7 @@ const CalendarPage: React.FC = () => {
         end: event.end,
         description: event.description,
         location: event.location,
-        backgroundColor: event.alertStatus === 'active' ? '#FFC0CB' : (disciplinaColors[event.category || ''] || '#3b82f6'), // Rosa claro para alertas
+        backgroundColor: event.alertStatus === 'active' ? '#FFC0CB' : (disciplinaColors[event.category || ''] || '#3b82f6'),
         textColor: '#ffffff',
         extendedProps: {
           category: event.category,
@@ -744,13 +740,14 @@ const CalendarPage: React.FC = () => {
           patientId: event.patientId,
           matricula: event.matricula,
           clinic: event.category,
-          alertStatus: event.alertStatus, // Garantir que alertStatus seja passado
+          alertStatus: event.alertStatus,
         },
       })),
       ...generateBlockedEvents(),
     ];
   }, [filteredEvents, lockedDays, lockedTimes]);
 
+  // Função para buscar opções de pacientes com debounce
   const loadPatientOptions = useCallback(
     debounce(async (inputValue: string) => {
       if (!inputValue) {
@@ -778,6 +775,7 @@ const CalendarPage: React.FC = () => {
     []
   );
 
+  // Função para lidar com a mudança de paciente no seletor
   const handlePatientChange = async (
     option: { value: string; label: string; clinic?: string; matricula?: string } | null,
     actionMeta: any
@@ -785,17 +783,17 @@ const CalendarPage: React.FC = () => {
     if (actionMeta.action === 'create-option' && option) {
       const [nome, matricula] = option.label.split('(');
       const trimmedMatricula = matricula?.replace(')', '').trim() || '';
-      const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`; // Concatenar nome e matrícula
+      const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`;
 
       setSelectedPatientOption({
         value: '',
         label: pacienteNomeCompleto,
         matricula: trimmedMatricula,
-        clinic: '', // Se aplicável
+        clinic: '',
       });
       setFormData({
         ...formData,
-        pacienteNome: pacienteNomeCompleto, // Atualizar com nome completo
+        pacienteNome: pacienteNomeCompleto,
         matricula: trimmedMatricula,
         patientId: '',
         clinic: '',
@@ -805,11 +803,11 @@ const CalendarPage: React.FC = () => {
       if (option) {
         const [nome, matricula] = option.label.split('(');
         const trimmedMatricula = matricula?.replace(')', '').trim() || '';
-        const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`; // Concatenar nome e matrícula
+        const pacienteNomeCompleto = `${nome.trim()} (${trimmedMatricula})`;
 
         setFormData({
           ...formData,
-          pacienteNome: pacienteNomeCompleto, // Atualizar com nome completo
+          pacienteNome: pacienteNomeCompleto,
           matricula: trimmedMatricula,
           patientId: option.value,
           clinic: option.clinic || '',
@@ -820,6 +818,7 @@ const CalendarPage: React.FC = () => {
     }
   };
 
+  // Efeito para buscar e definir o paciente ao editar
   useEffect(() => {
     if (isEditing) {
       if (selectedEvent?.patientId) {
@@ -838,7 +837,6 @@ const CalendarPage: React.FC = () => {
                 matricula: patient.matricula || '',
               });
             } else {
-              // Caso não encontre o paciente, definir com base em pacienteNome e matricula
               setSelectedPatientOption({
                 value: '',
                 label: selectedEvent.pacienteNome || '',
@@ -848,7 +846,6 @@ const CalendarPage: React.FC = () => {
             }
           } catch (error) {
             console.error('Erro ao buscar paciente para edição:', error);
-            // Em caso de erro, definir com base em pacienteNome e matricula
             setSelectedPatientOption({
               value: '',
               label: selectedEvent.pacienteNome || '',
@@ -859,7 +856,6 @@ const CalendarPage: React.FC = () => {
         };
         fetchPatient();
       } else if (selectedEvent?.pacienteNome) {
-        // Se não houver patientId, mas houver pacienteNome
         setSelectedPatientOption({
           value: '',
           label: selectedEvent.pacienteNome || '',
@@ -872,6 +868,7 @@ const CalendarPage: React.FC = () => {
     }
   }, [isEditing, selectedEvent]);
 
+  // Efeito para determinar quais clínicas estão bloqueadas para a data e horário selecionados no formulário
   useEffect(() => {
     if (formData.dataSolicitada) {
       const blockedClinics = lockedDays
@@ -893,6 +890,7 @@ const CalendarPage: React.FC = () => {
     }
   }, [formData.dataSolicitada, formData.horarioSolicitado, lockedDays, lockedTimes]);
 
+  // Função para verificar se duas datas são iguais
   const isSameDay = (date1: Date, date2: Date): boolean => {
     return (
       date1.getFullYear() === date2.getFullYear() &&
@@ -901,11 +899,38 @@ const CalendarPage: React.FC = () => {
     );
   };
 
+  // Função para lidar com a criação de evento a partir da visualização de Lista
+  const handleCreateEventFromList = () => {
+    setIsEditing(false);
+    setSelectedEvent(null);
+    setFormData({
+      dataSolicitada: selectedDate || '',
+      periodo: selectedPeriod ? selectedPeriod.value : '',
+      createAlert: false,
+    });
+    setOriginalFormData({});
+    setSelectedPatientOption(null);
+    setModalIsOpen(true);
+  };
+
+  // Função para determinar o valor do "Período" no Modal baseado em formData.periodo
+  const getPeriodValue = (periodo: string | undefined) => {
+    if (!periodo) return null;
+    const found = [
+      { value: 'MATUTINO', label: 'Matutino' },
+      { value: 'VESPERTINO', label: 'Vespertino' },
+      { value: 'NOTURNO', label: 'Noturno' },
+    ].find((option) => option.value === periodo);
+    return found || null;
+  };
+
+  // Componente de visualização de Lista
   const ListView: React.FC<{
     events: EventData[];
     selectedDate: string | null;
     selectedPeriod: { value: string; label: string } | null;
-  }> = ({ events, selectedDate, selectedPeriod }) => {
+    onCreateEvent: () => void;
+  }> = ({ events, selectedDate, selectedPeriod, onCreateEvent }) => {
     const eventsByCategory = useMemo(() => {
       let eventsOnSelectedDate = events;
 
@@ -930,6 +955,8 @@ const CalendarPage: React.FC = () => {
           return true;
         });
       }
+
+      eventsOnSelectedDate.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
       const grouped = eventsOnSelectedDate.reduce((acc: { [key: string]: EventData[] }, event) => {
         const category = event.category || 'Sem Disciplina';
@@ -966,6 +993,17 @@ const CalendarPage: React.FC = () => {
 
     return (
       <div className="p-4">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-2xl font-semibold text-gray-800">Lista de Eventos</h2>
+          {/* Botão "Criar Evento" adicionado aqui */}
+          <button
+            onClick={onCreateEvent}
+            className="flex items-center px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors"
+          >
+            <AiOutlinePlus className="mr-2" />
+            Criar Evento
+          </button>
+        </div>
         {Object.keys(eventsByCategory).length === 0 ? (
           <p className="text-gray-600 text-center">Nenhum evento encontrado para esta data.</p>
         ) : (
@@ -976,8 +1014,8 @@ const CalendarPage: React.FC = () => {
                 {eventsByCategory[category].map((event) => (
                   <div
                     key={event.id}
-                    className={`bg-white p-4 rounded-lg shadow hover:shadow-lg transition-shadow cursor-pointer flex flex-col ${
-                      event.alertStatus === 'active' ? 'bg-pink-50' : ''
+                    className={`bg-pink-100 p-4 rounded-lg shadow hover:shadow-lg transition-shadow cursor-pointer flex flex-col ${
+                      event.alertStatus === 'active' ? 'bg-pink-200' : 'bg-white'
                     }`}
                     onClick={() => handleEventClick(event)}
                   >
@@ -1027,14 +1065,9 @@ const CalendarPage: React.FC = () => {
     );
   };
 
-  // Função de Refresh do Calendário
+  // Função para atualizar os eventos
   const handleRefresh = async () => {
-    if (calendarRef.current) {
-      const calendarApi = calendarRef.current.getApi();
-      const currentDate = calendarApi.getDate(); // Salva a data atual
-      await fetchEvents();
-      calendarApi.gotoDate(currentDate); // Retorna para a data atual
-    }
+    await fetchEvents();
   };
 
   return (
@@ -1132,7 +1165,6 @@ const CalendarPage: React.FC = () => {
           <div className="mt-6">
             <h2 className="text-2xl font-semibold text-gray-800 mb-4">Gerenciar Bloqueios</h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Bloquear Dia Específico */}
               <div className="bg-gray-50 p-4 rounded-lg shadow">
                 <h3 className="text-xl font-semibold text-gray-700 mb-2">Bloquear Dia Específico</h3>
                 <div className="flex flex-col space-y-4">
@@ -1161,7 +1193,6 @@ const CalendarPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Bloquear Horário Específico */}
               <div className="bg-gray-50 p-4 rounded-lg shadow">
                 <h3 className="text-xl font-semibold text-gray-700 mb-2">Bloquear Horário Específico</h3>
                 <form onSubmit={handleAddLockedTime} className="flex flex-col space-y-4">
@@ -1207,7 +1238,6 @@ const CalendarPage: React.FC = () => {
                 </form>
               </div>
 
-              {/* Bloquear Período de Datas */}
               <div className="bg-gray-50 p-4 rounded-lg shadow">
                 <h3 className="text-xl font-semibold text-gray-700 mb-2">Bloquear Período de Datas</h3>
                 <form onSubmit={handleAddLockedPeriod} className="flex flex-col space-y-4">
@@ -1311,6 +1341,7 @@ const CalendarPage: React.FC = () => {
             events={filteredEvents}
             selectedDate={selectedDate}
             selectedPeriod={selectedPeriod}
+            onCreateEvent={handleCreateEventFromList}
           />
         ) : (
           <FullCalendar
@@ -1425,12 +1456,10 @@ const CalendarPage: React.FC = () => {
                     { value: 'VESPERTINO', label: 'Vespertino' },
                     { value: 'NOTURNO', label: 'Noturno' },
                   ]}
-                  value={
-                    selectedPeriod
-                      ? selectedPeriod
-                      : null
+                  value={getPeriodValue(formData.periodo)}
+                  onChange={(option) =>
+                    setFormData({ ...formData, periodo: option ? option.value : '' })
                   }
-                  onChange={(option) => setFormData({ ...formData, periodo: option ? option.value : '' })}
                   isClearable
                   placeholder="Selecione um período"
                   className="react-select-container"
@@ -1475,7 +1504,6 @@ const CalendarPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Nova Seção: Criar Alerta */}
             <div>
               <div className="flex items-center">
                 <input

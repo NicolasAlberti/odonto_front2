@@ -169,9 +169,7 @@ const ListagemPage = () => {
 
   const handlePatientClick = async (id: string, clinic?: string) => {
     try {
-      const response = await axios.get(
-        `http://10.95.40.4:8000/api/pacientes/${id}`
-      );
+      const response = await axios.get(`http://10.95.40.4:8000/api/pacientes/id/${id}`);
       const patientData = response.data;
       if (clinic) {
         patientData.clinica = clinic;

@@ -21,7 +21,7 @@ import {
 import debounce from "lodash.debounce";
 
 const api: AxiosInstance = axios.create({
-  baseURL: "http://10.95.40.4:8000",
+  baseURL: "http://10.95.40.75:8000",
   timeout: 5000,
 });
 

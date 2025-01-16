@@ -1,8 +1,6 @@
-// src/app/check/page.tsx
-
 "use client";
 
-import React, { useState, useEffect, Fragment, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios, { AxiosInstance } from 'axios';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -10,7 +8,6 @@ import { useForm } from 'react-hook-form';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import {
-  FaDownload,
   FaFilePdf,
   FaSortUp,
   FaSortDown,
@@ -32,7 +29,7 @@ import ReactPaginate from 'react-paginate';
 Chart.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
 
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.4:8000',
+  baseURL: 'http://10.95.40.75:8000',
   timeout: 5000,
 });
 
@@ -61,7 +58,7 @@ const CheckPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [sortConfig, setSortConfig] = useState<SortConfig>(null);
   const [categoriaFilter, setCategoriaFilter] = useState<string>('');
-  const [periodoFilter, setPeriodoFilter] = useState<string>(''); // Novo estado para filtro de período
+  const [periodoFilter, setPeriodoFilter] = useState<string>('');
   const { register, handleSubmit, reset } = useForm();
 
   const itemsPerPage = 10;
@@ -72,7 +69,6 @@ const CheckPage: React.FC = () => {
       try {
         const response = await api.get<Vinculos[]>('/api/events');
         const data: Vinculos[] = response.data;
-        console.log('Dados das reservas:', data); // Debug
         setReservations(data);
       } catch (error: any) {
         console.error('Erro ao buscar reservas:', error);
@@ -85,7 +81,6 @@ const CheckPage: React.FC = () => {
         }
       }
     };
-
     fetchReservations();
   }, []);
 
@@ -95,19 +90,15 @@ const CheckPage: React.FC = () => {
       let filtered = reservations.filter(
         (reservation) => reservation.dataSolicitada === selectedDateString
       );
-      console.log('Após filtro de data:', filtered); // Debug
-
       if (categoriaFilter) {
         filtered = filtered.filter(
           (reservation) => reservation.category?.toLowerCase() === categoriaFilter.toLowerCase()
         );
-        console.log('Após filtro de categoria:', filtered); // Debug
       }
       if (periodoFilter) {
         filtered = filtered.filter(
           (reservation) => reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase()
         );
-        console.log('Após filtro de período:', filtered); // Debug
       }
       setFilteredReservations(filtered);
       setCurrentPage(0);
@@ -125,7 +116,6 @@ const CheckPage: React.FC = () => {
         setIsGenerating(false);
         return;
       }
-
       await Promise.all(
         checkedIds.map(async (id) => {
           await api.put(`/api/events/${id}`, {
@@ -133,7 +123,6 @@ const CheckPage: React.FC = () => {
           });
         })
       );
-
       const updatedReservations = reservations.map((reservation) =>
         checkedIds.includes(reservation.id) ? { ...reservation, check: 'SIM' } : reservation
       );
@@ -147,9 +136,8 @@ const CheckPage: React.FC = () => {
         )
       );
       toast.success('Check-List atualizado com sucesso!');
-
       generateReport();
-      reset(); // Opcional: Resetar o formulário após a submissão
+      reset();
     } catch (error: any) {
       console.error('Erro ao atualizar check-list:', error);
       if (error.response) {
@@ -168,43 +156,35 @@ const CheckPage: React.FC = () => {
       toast.error('Selecione uma data primeiro.');
       return;
     }
-
-    const report = filteredReservations; // Gera o relatório com todas as reservas filtradas
-
+    const report = filteredReservations;
     if (report.length === 0) {
       toast.warn('Nenhuma reserva encontrada para a data selecionada.');
       return;
     }
-
     const doc = new jsPDF();
-
     doc.setFontSize(18);
     doc.text(
       `Relatório de Check-List - ${formatDate(selectedDate.toISOString().split('T')[0])}`,
       14,
       22
     );
-
     const tableColumn = ['Nome do Aluno', 'Nome do Paciente', 'Categoria', 'Período', 'Horário Solicitado'];
     const tableRows: any[] = [];
-
     report.forEach((reservation) => {
       const reservationData = [
         reservation.alunoNome,
         reservation.pacienteNome,
         reservation.category || '',
-        reservation.periodo || '', // Incluir período no relatório
+        reservation.periodo || '',
         reservation.horarioSolicitado || '',
       ];
       tableRows.push(reservationData);
     });
-
     (doc as any).autoTable({
       head: [tableColumn],
       body: tableRows,
       startY: 30,
     });
-
     const pdfName = `Relatorio_CheckList_${formatDate(
       selectedDate.toISOString().split('T')[0]
     )}_${Date.now()}.pdf`;
@@ -228,12 +208,10 @@ const CheckPage: React.FC = () => {
 
   const sortedReservations = React.useMemo(() => {
     let sortableReservations = [...filteredReservations];
-
     if (sortConfig !== null) {
       sortableReservations.sort((a, b) => {
         const aValue = (a[sortConfig.key] || '').toLowerCase();
         const bValue = (b[sortConfig.key] || '').toLowerCase();
-
         if (aValue < bValue) {
           return sortConfig.direction === 'ascending' ? -1 : 1;
         }
@@ -243,7 +221,6 @@ const CheckPage: React.FC = () => {
         return 0;
       });
     }
-
     return sortableReservations;
   }, [filteredReservations, sortConfig]);
 
@@ -319,14 +296,14 @@ const CheckPage: React.FC = () => {
   ];
 
   const periodos = [
-    { label: 'Todos os Períodos', value: '' }, // Opção para todos os períodos
+    { label: 'Todos os Períodos', value: '' },
     { label: 'Matutino', value: 'Matutino' },
     { label: 'Vespertino', value: 'Vespertino' },
     { label: 'Noturno', value: 'Noturno' },
   ];
 
   return (
-    <div className="min-h-screen w-full bg-gray-100 p-0">
+    <div className="min-h-screen w-full bg-gray-100 p-4">
       <ToastContainer />
       <div className="min-h-screen w-full bg-white shadow-2xl rounded-none flex flex-col">
         <header className="w-full bg-indigo-600 text-white p-6 flex flex-col md:flex-row items-center justify-between">
@@ -334,9 +311,8 @@ const CheckPage: React.FC = () => {
             Sistema de Verificação - Check-List
           </h1>
         </header>
-
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="flex flex-col lg:flex-row items-center lg:items-start mb-8 space-y-4 lg:space-y-0 lg:space-x-8">
+        <main className="flex-1 overflow-y-auto p-4">
+          <div className="flex flex-col lg:flex-row items-center lg:items-start mb-8 space-y-4 lg:space-y-0 lg:space-x-4">
             <div className="flex-1 w-full">
               <label className="block text-gray-700 mb-2 font-semibold">Selecione uma Data:</label>
               <DatePicker
@@ -381,27 +357,27 @@ const CheckPage: React.FC = () => {
                 <div className="bg-blue-50 p-6 rounded-lg shadow-lg w-full">
                   <h2 className="text-2xl font-semibold text-blue-700 mb-4">Resumo</h2>
                   <div className="flex flex-wrap">
-                    <div className="w-full sm:w-1/3 mb-4">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center transition transform hover:scale-105">
+                    <div className="w-full sm:w-1/3 p-2">
+                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
                         <div>
                           <span className="text-4xl font-bold text-blue-600">{totalReservas}</span>
                           <p className="text-gray-700">Total Reservas</p>
                         </div>
                       </div>
                     </div>
-                    <div className="w-full sm:w-1/3 mb-4">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center transition transform hover:scale-105">
+                    <div className="w-full sm:w-1/3 p-2">
+                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
                         <div>
                           <span className="text-4xl font-bold text-green-600">{totalCheckSim}</span>
                           <p className="text-gray-700">Check-List Atualizado</p>
                         </div>
                       </div>
                     </div>
-                    <div className="w-full sm:w-1/3 mb-4">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center transition transform hover:scale-105">
+                    <div className="w-full sm:w-1/3 p-2">
+                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
                         <div>
                           <span className="text-4xl font-bold text-red-600">{totalCheckNao}</span>
-                          <p className="text-gray-700">Pendentes</p>
+                          <p className="text-gray-700">Checklist Pendentes</p>
                         </div>
                       </div>
                     </div>
@@ -410,10 +386,9 @@ const CheckPage: React.FC = () => {
               </div>
             )}
           </div>
-
           {selectedDate && (
-            <form onSubmit={handleSubmit(onSubmit)} className="flex-1 flex flex-col">
-              <div className="flex items-center mb-6 w-full space-x-4">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+              <div className="mb-6">
                 <input
                   type="text"
                   placeholder="Pesquisar por Aluno, Paciente ou Categoria"
@@ -422,8 +397,7 @@ const CheckPage: React.FC = () => {
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
                 />
               </div>
-
-              <div className="mb-6 flex-1 w-full overflow-x-auto">
+              <div className="mb-6 overflow-x-auto">
                 <h2 className="text-2xl font-semibold text-gray-800 mb-4">
                   Reservas para {formatDate(selectedDate.toISOString().split('T')[0])}
                 </h2>
@@ -434,11 +408,11 @@ const CheckPage: React.FC = () => {
                     <table className="min-w-full bg-white border rounded-lg shadow">
                       <thead>
                         <tr className="bg-gray-50">
-                          <th className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
+                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
                             Selecionar
                           </th>
                           <th
-                            className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
                             onClick={() => requestSort('alunoNome')}
                           >
                             <div className="flex items-center">
@@ -452,7 +426,7 @@ const CheckPage: React.FC = () => {
                             </div>
                           </th>
                           <th
-                            className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
                             onClick={() => requestSort('pacienteNome')}
                           >
                             <div className="flex items-center">
@@ -466,7 +440,7 @@ const CheckPage: React.FC = () => {
                             </div>
                           </th>
                           <th
-                            className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
                             onClick={() => requestSort('category')}
                           >
                             <div className="flex items-center">
@@ -480,7 +454,7 @@ const CheckPage: React.FC = () => {
                             </div>
                           </th>
                           <th
-                            className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider cursor-pointer select-none"
+                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
                             onClick={() => requestSort('periodo')}
                           >
                             <div className="flex items-center">
@@ -493,13 +467,13 @@ const CheckPage: React.FC = () => {
                                 ))}
                             </div>
                           </th>
-                          <th className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
+                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
                             Horário
                           </th>
-                          <th className="px-4 py-3 border-b border-gray-200 text-left text-sm font-semibold text-gray-700 uppercase tracking-wider">
+                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
                             Presença
                           </th>
-                          <th className="px-4 py-3 border-b border-gray-200 text-center text-sm font-semibold text-gray-700 uppercase tracking-wider">
+                          <th className="px-4 py-3 border-b text-center text-sm font-semibold text-gray-700 uppercase">
                             Check
                           </th>
                         </tr>
@@ -510,7 +484,7 @@ const CheckPage: React.FC = () => {
                             key={reservation.id}
                             className="hover:bg-gray-100 transition duration-200"
                           >
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               <input
                                 type="checkbox"
                                 {...register(reservation.id)}
@@ -518,25 +492,25 @@ const CheckPage: React.FC = () => {
                                 className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded transition duration-200"
                               />
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.alunoNome}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.pacienteNome}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.category}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.periodo}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.horarioSolicitado}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200">
+                            <td className="px-4 py-3 border-b">
                               {reservation.presenceStatus || 'Não Informado'}
                             </td>
-                            <td className="px-4 py-3 border-b border-gray-200 text-center">
+                            <td className="px-4 py-3 border-b text-center">
                               {reservation.check === 'SIM' ? (
                                 <span className="text-green-500 font-semibold">SIM</span>
                               ) : (
@@ -550,9 +524,8 @@ const CheckPage: React.FC = () => {
                   </div>
                 )}
               </div>
-
               {pageCount > 1 && (
-                <div className="flex justify-center mb-6 w-full">
+                <div className="flex justify-center mb-6">
                   <ReactPaginate
                     previousLabel={'Anterior'}
                     nextLabel={'Próximo'}
@@ -562,23 +535,16 @@ const CheckPage: React.FC = () => {
                     pageRangeDisplayed={3}
                     onPageChange={handlePageClick}
                     containerClassName={'flex space-x-2 justify-center'}
-                    pageClassName={
-                      'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'
-                    }
+                    pageClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
                     activeClassName={'bg-indigo-600 text-white'}
-                    previousClassName={
-                      'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'
-                    }
-                    nextClassName={
-                      'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'
-                    }
+                    previousClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
+                    nextClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
                     breakClassName={'px-3 py-1'}
                   />
                 </div>
               )}
-
               {filteredReservations.length > 0 && (
-                <div className="flex flex-col sm:flex-row justify-end space-y-4 sm:space-y-0 sm:space-x-4 mt-auto w-full">
+                <div className="flex flex-col sm:flex-row justify-end space-y-4 sm:space-y-0 sm:space-x-4 mt-4">
                   <button
                     type="submit"
                     disabled={isGenerating}
@@ -597,7 +563,6 @@ const CheckPage: React.FC = () => {
                   </button>
                 </div>
               )}
-
               {filteredReservations.length > 0 && (
                 <div className="mt-12 w-full">
                   <h2 className="text-2xl font-semibold text-gray-800 mb-6">
@@ -646,7 +611,7 @@ const CheckPage: React.FC = () => {
                             maintainAspectRatio: false,
                             plugins: {
                               legend: {
-                                position: 'bottom' as const,
+                                position: 'bottom',
                               },
                               title: {
                                 display: true,
@@ -657,7 +622,6 @@ const CheckPage: React.FC = () => {
                         />
                       </div>
                     </div>
-
                     <div className="w-full flex justify-center">
                       <div className="w-full max-w-lg h-80">
                         <Bar

@@ -20,7 +20,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.69:8000/api',
+  baseURL: 'http://10.95.40.75:8000/api',
   timeout: 5000,
 });
 

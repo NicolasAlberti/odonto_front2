@@ -136,7 +136,7 @@ const ListagemPage = () => {
   const fetchPatients = async (page: number, reset: boolean = false) => {
     try {
       const skip = (page - 1) * pageSize;
-      const response = await axios.get("http://10.95.40.4:8000/api/pacientes", {
+      const response = await axios.get("http://10.95.40.75:8000/api/pacientes", {
         params: {
           nome: searchQuery,
           matricula: searchQuery,
@@ -169,7 +169,7 @@ const ListagemPage = () => {
 
   const handlePatientClick = async (id: string, clinic?: string) => {
     try {
-      const response = await axios.get(`http://10.95.40.4:8000/api/pacientes/id/${id}`);
+      const response = await axios.get(`http://10.95.40.75:8000/api/pacientes/id/${id}`);
       const patientData = response.data;
       if (clinic) {
         patientData.clinica = clinic;
@@ -193,7 +193,7 @@ const ListagemPage = () => {
 
     try {
       const response = await axios.put(
-        `http://10.95.40.4:8000/api/pacientes/${editedPatient.id}`,
+        `http://10.95.40.75:8000/api/pacientes/${editedPatient.id}`,
         editedPatient
       );
       setSelectedPatient(response.data);
@@ -220,7 +220,7 @@ const ListagemPage = () => {
 
     try {
       const response = await axios.delete(
-        `http://10.95.40.4:8000/api/pacientes/${selectedPatient.id}`
+        `http://10.95.40.75:8000/api/pacientes/${selectedPatient.id}`
       );
       if (response.status === 200) {
         setPatients((prevPatients) =>
@@ -285,7 +285,7 @@ const ListagemPage = () => {
     }
 
     try {
-      await axios.post("http://10.95.40.4:8000/api/espera", {
+      await axios.post("http://10.95.40.75:8000/api/espera", {
         patientId: patientToWait.id,
         clinic: selectedClinic,
       });
@@ -361,7 +361,7 @@ const ListagemPage = () => {
 
     try {
       const response = await fetch(
-        `http://10.95.40.4:8000/api/generate_terms/${currentPatientId}`,
+        `http://10.95.40.75:8000/api/generate_terms/${currentPatientId}`,
         {
           method: "POST",
           headers: {
@@ -379,19 +379,19 @@ const ListagemPage = () => {
         setShowModal(false);
         if (data.consent_data_pdf) {
           downloadPDF(
-            `http://10.95.40.4:8000${data.consent_data_pdf}`,
+            `http://10.95.40.75:8000${data.consent_data_pdf}`,
             "TERMO_CONSENTIMENTO_TRATAMENTO_DE_DADOS.pdf"
           );
         }
         if (data.consent_explained_pdf) {
           downloadPDF(
-            `http://10.95.40.4:8000${data.consent_explained_pdf}`,
+            `http://10.95.40.75:8000${data.consent_explained_pdf}`,
             "TERMO_CONSENTIMENTO_LIVRE_E_ESCLARECIDO.pdf"
           );
         }
         if (data.minor_age_pdf) {
           downloadPDF(
-            `http://10.95.40.4:8000${data.minor_age_pdf}`,
+            `http://10.95.40.75:8000${data.minor_age_pdf}`,
             "TERMO_DE_MENOR_DE_IDADE.pdf"
           );
         }

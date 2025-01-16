@@ -244,7 +244,7 @@ const CadastroPage = () => {
     console.log("Form Data:", formData);
 
     try {
-      const response = await fetch("http://10.95.40.4:8000/api/cadastro", {
+      const response = await fetch("http://10.95.40.75:8000/api/cadastro", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -273,7 +273,7 @@ const CadastroPage = () => {
     if (!currentPatientId) return;
 
     try {
-      const response = await fetch(`http://10.95.40.4:8000/api/generate_terms/${currentPatientId}`, {
+      const response = await fetch(`http://10.95.40.75:8000/api/generate_terms/${currentPatientId}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -288,13 +288,13 @@ const CadastroPage = () => {
         setGeneratedTerms(data);
         setShowModal(false);
         if (data.consent_data_pdf) {
-          downloadPDF(`http://10.95.40.4:8000${data.consent_data_pdf}`, "TERMO_CONSENTIMENTO_TRATAMENTO_DE_DADOS.pdf");
+          downloadPDF(`http://10.95.40.75:8000${data.consent_data_pdf}`, "TERMO_CONSENTIMENTO_TRATAMENTO_DE_DADOS.pdf");
         }
         if (data.consent_explained_pdf) {
-          downloadPDF(`http://10.95.40.4:8000${data.consent_explained_pdf}`, "TERMO_CONSENTIMENTO_LIVRE_E_ESCLARECIDO.pdf");
+          downloadPDF(`http://10.95.40.75:8000${data.consent_explained_pdf}`, "TERMO_CONSENTIMENTO_LIVRE_E_ESCLARECIDO.pdf");
         }
         if (data.minor_age_pdf) {
-          downloadPDF(`http://10.95.40.4:8000${data.minor_age_pdf}`, "TERMO_DE_MENOR_DE_IDADE.pdf");
+          downloadPDF(`http://10.95.40.75:8000${data.minor_age_pdf}`, "TERMO_DE_MENOR_DE_IDADE.pdf");
         }
       } else {
         console.error("Erro ao gerar os termos:", data);

@@ -19,7 +19,7 @@ export default function ProtectedLayout({ children }: ProtectedLayoutProps) {
       return;
     }
 
-    fetch("http://10.95.40.75:8000/auth/me", {
+    fetch("http://10.95.40.216:8000/auth/me", {
       headers: {
         Authorization: `Bearer ${token}`,
       },

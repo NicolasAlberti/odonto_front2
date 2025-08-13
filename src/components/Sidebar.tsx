@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useContext } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
-import { SidebarContext } from './SidebarContext';
+import { useSidebar } from './SidebarContext'; // Import the custom hook
 import {
   HomeIcon,
   Squares2X2Icon,
@@ -13,94 +13,138 @@ import {
   CheckCircleIcon,
   CalendarIcon,
   ChartBarIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
 } from '@heroicons/react/24/outline';
 
 const menuItems = [
-  { name: 'Início', icon: <HomeIcon className="h-6 w-6" />, href: '/' },
-  { name: 'Cadastro', icon: <Squares2X2Icon className="h-6 w-6" />, href: '/cadastro' },
-  { name: 'Listagem', icon: <ClipboardDocumentCheckIcon className="h-6 w-6" />, href: '/listagem' },
-  { name: 'Lista de Espera', icon: <ClockIcon className="h-6 w-6" />, href: '/espera' },
-  { name: 'Check-list', icon: <CheckCircleIcon className="h-6 w-6" />, href: '/check' },
-  { name: 'Calendário', icon: <CalendarIcon className="h-6 w-6" />, href: '/calendar' },
-  { name: 'Relatório', icon: <ChartBarIcon className="h-6 w-6" />, href: '/relatorio' },
+  { name: 'Início', icon: HomeIcon, href: '/' },
+  { name: 'Cadastro', icon: Squares2X2Icon, href: '/cadastro' },
+  { name: 'Listagem', icon: ClipboardDocumentCheckIcon, href: '/listagem' },
+  { name: 'Check-list', icon: CheckCircleIcon, href: '/check' },
+  { name: 'Calendário', icon: CalendarIcon, href: '/calendar' },
+  { name: 'Relatório', icon: ChartBarIcon, href: '/relatorio' },
 ];
 
 const Sidebar = () => {
   const pathname = usePathname();
-  const { collapsed, setCollapsed } = useContext(SidebarContext);
+  const { collapsed, setCollapsed, isMobileMenuOpen } = useSidebar();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    setCollapsed(pathname === '/');
-    const currentIndex = menuItems.findIndex(item => item.href === pathname);
-    if (currentIndex !== -1) setActiveIndex(currentIndex);
-  }, [pathname, setCollapsed]);
+    // ✅ CORREÇÃO: Garante que pathname não é nulo antes de usá-lo
+    if (pathname) {
+      const currentIndex = menuItems.findIndex(item => pathname.startsWith(item.href) && (item.href !== '/' || pathname === '/'));
+      if (currentIndex !== -1) setActiveIndex(currentIndex);
+    }
+  }, [pathname]);
 
   return (
-    <motion.div
-      initial={{ x: -350 }}
-      animate={{ x: 0 }}
-      transition={{ type: 'spring', stiffness: 80 }}
-      className={`fixed top-0 left-0 h-full shadow-lg transition-all duration-300
-        ${collapsed ? 'w-20' : 'w-64'} 
-        bg-gradient-to-b from-blue-800 to-blue-600 backdrop-blur-md border-r border-blue-400`}
+    <motion.aside
+      className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 z-40 flex flex-col transition-transform duration-300 ease-in-out md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}
+      animate={{ width: collapsed ? '5rem' : '16rem' }}
+      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
-      <div className="flex items-center justify-between mt-8 px-4">
-        {!collapsed && (
-          <h1 className="text-2xl font-extrabold text-blue-300 tracking-wider">
-            ☆ Minha App ☆
-          </h1>
-        )}
+      {/* Logo */}
+      <div className="h-16 flex-shrink-0 flex items-center px-6 border-b border-slate-200">
+        <div className="h-9 w-9 bg-slate-900 rounded-lg flex items-center justify-center flex-shrink-0">
+          <span className="text-white font-bold text-lg">USF</span>
+        </div>
+        <AnimatePresence>
+          {!collapsed && (
+            <motion.span 
+              initial={{ opacity: 0, x: -10 }} 
+              animate={{ opacity: 1, x: 0 }} 
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.2 }}
+              className="ml-3 text-lg font-semibold text-slate-800 whitespace-nowrap"
+            >
+              OdontoSys
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <nav className="flex-grow px-3 py-4 overflow-y-auto">
+        <div className="relative">
+          {menuItems.map((item, index) => (
+            <SidebarItem
+              key={index}
+              item={item}
+              isActive={activeIndex === index}
+              isCollapsed={collapsed}
+            />
+          ))}
+        </div>
+      </nav>
+
+      {/* Botão de recolher/expandir (apenas para desktop) */}
+      <div className="px-3 py-4 border-t border-slate-200 flex-shrink-0 hidden md:block">
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="text-blue-300 focus:outline-none text-2xl"
+          className="w-full flex items-center p-3 hover:bg-slate-100 rounded-lg transition-colors duration-200"
           aria-label="Toggle Sidebar"
         >
-          {collapsed ? '⇨' : '⇦'}
+          <div className="flex-grow flex items-center">
+            {collapsed ? (
+              <ChevronRightIcon className="w-5 h-5 text-slate-500 mx-auto" />
+            ) : (
+              <>
+                <ChevronLeftIcon className="w-5 h-5 text-slate-500" />
+                <span className="ml-4 text-sm font-medium text-slate-600">Recolher</span>
+              </>
+            )}
+          </div>
         </button>
       </div>
-      <nav className="mt-10 relative">
-        {menuItems.map((item, index) => (
-          <Link href={item.href} key={index} passHref legacyBehavior>
-            <motion.div
-              onMouseEnter={() => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onClick={() => setActiveIndex(index)}
-              whileHover={{ scale: 1.1, rotateZ: 3 }}
-              whileTap={{ scale: 0.95 }}
-              className={`flex items-center my-3 mx-2 p-3 rounded-xl cursor-pointer 
-                          transition-transform 
-                          ${activeIndex === index 
-                              ? 'bg-blue-800 bg-opacity-70 shadow-inner' 
-                              : 'bg-black bg-opacity-40'} 
-                          ${collapsed ? 'justify-center' : 'justify-start'} 
-                          relative`}
-            >
-              <div className="text-blue-300">{item.icon}</div>
-              {!collapsed && (
-                <span className="ml-4 text-blue-200 font-semibold">
-                  {item.name}
-                </span>
-              )}
-              <AnimatePresence>
-              {collapsed && hoveredIndex === index && (
-              <motion.div
+    </motion.aside>
+  );
+};
+
+// ✅ CORREÇÃO: Adicionada a tipagem para as props do SidebarItem
+interface SidebarItemProps {
+  item: {
+    name: string;
+    icon: React.ElementType;
+    href: string;
+  };
+  isActive: boolean;
+  isCollapsed: boolean;
+}
+
+const SidebarItem: React.FC<SidebarItemProps> = ({ item, isActive, isCollapsed }) => {
+  const Icon = item.icon;
+
+  return (
+    <Link href={item.href} passHref legacyBehavior>
+      <motion.a
+        className={`group flex items-center my-1 p-3 rounded-lg cursor-pointer transition-colors duration-200 relative ${isCollapsed ? 'justify-center' : ''}`}
+      >
+        {isActive && (
+          <motion.div
+            layoutId="active-indicator"
+            className="absolute inset-0 bg-sky-100 rounded-lg z-0"
+            transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+          />
+        )}
+        <div className="relative z-10 flex items-center">
+          <Icon className={`h-6 w-6 transition-colors duration-200 flex-shrink-0 ${isActive ? 'text-sky-600' : 'text-slate-500 group-hover:text-slate-800'}`} />
+          <AnimatePresence>
+            {!isCollapsed && (
+              <motion.span
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -10 }}
-                className="absolute left-full ml-2 px-2 py-1 bg-gray-800 text-white rounded-md shadow-md whitespace-nowrap text-sm z-50"
+                transition={{ duration: 0.2, delay: 0.1 }}
+                className={`ml-4 text-sm font-medium whitespace-nowrap ${isActive ? 'text-sky-700' : 'text-slate-600 group-hover:text-slate-900'}`}
               >
                 {item.name}
-              </motion.div>
-
-                )}
-              </AnimatePresence>
-            </motion.div>
-          </Link>
-        ))}
-      </nav>
-    </motion.div>
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
+      </motion.a>
+    </Link>
   );
 };
 

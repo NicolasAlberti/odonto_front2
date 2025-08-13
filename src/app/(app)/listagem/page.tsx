@@ -1,1308 +1,861 @@
-// src/app/listagem/page.tsx
-
 "use client";
 
-import React, { useEffect, useState } from "react";
-import axios from "axios";
+import React, { useEffect, useState, Fragment, useCallback, useRef } from "react";
 import {
-  FiSearch,
-  FiEdit2,
-  FiEye,
-  FiX,
-  FiChevronDown,
-  FiUser,
-  FiCalendar,
-  FiPhone,
-  FiMapPin,
-  FiBriefcase,
-  FiCreditCard,
-  FiHome,
-  FiFileText,
-  FiFilter,
+    FiSearch, FiEye, FiMoreVertical, FiPlus, FiFileText, FiAlertCircle, FiUser, FiLoader, FiEdit, FiSave, FiX, FiTrash2
 } from "react-icons/fi";
-import { Transition } from "@headlessui/react";
-import Modal from "@/components/Modal"; // Certifique-se de que o caminho está correto
+import { Menu, Transition } from "@headlessui/react";
 import { saveAs } from "file-saver";
+import axios, { AxiosInstance } from "axios";
+import { AnimatePresence, motion } from "framer-motion";
 
+
+// --- Type Definitions ---
 interface Address {
-  endereco: string;
-  numero: string;
-  bairro: string;
-  complemento?: string;
-  cidade: string;
-  uf: string;
-  cep: string;
+    endereco: string;
+    numero: string;
+    bairro: string;
+    complemento?: string;
+    cidade: string;
+    uf: string;
+    cep: string;
 }
 
 interface Patient {
-  id: string;
-  isTitular: boolean;
-  arcada: string;
-  clinicas?: string[];
-  status: string;
-  consultaBloqueada: boolean;
-  dataCadastro: string;
-  dataRetorno?: string;
-  observacoes?: string;
-  nascimento: string;
-  idade?: number;
-  profissao: string;
-  cpf: string;
-  telResidencial: string;
-  telComercial: string;
-  celular: string; // Alterado para lowercase para consistência
-  nome: string;
-  avatar?: string;
-  residencial: Address;
-  comercial?: Address;
-  matricula: string;
-  ultimaMatricula: string;
-  estadoCivil: string;
-  rg: string;
-  nacionalidade: string;
-  sexo: string;
-  email: string;
-  operadora: string;
-  observacao: string;
-  clinica?: string;
-  // Dados do acompanhante
-  hasCompanion: boolean;
-  companionName?: string;
-  companionCPF?: string;
-  companionRG?: string;
+    id: string;
+    isTitular: boolean;
+    arcada: string;
+    clinicas?: string[];
+    status: 'ATIVO' | 'INATIVO' | 'FALECIDO' | 'Na Lista de Espera';
+    consultaBloqueada: boolean;
+    dataCadastro: string;
+    dataRetorno?: string;
+    observacoes?: string;
+    nascimento: string;
+    idade?: number;
+    profissao: string;
+    cpf: string;
+    telResidencial: string;
+    telComercial: string;
+    celular: string;
+    nome: string;
+    avatar?: string;
+    residencial: Address;
+    comercial?: Address;
+    matricula: string;
+    ultimaMatricula: string;
+    estadoCivil: string;
+    rg: string;
+    nacionalidade: string;
+    sexo: string;
+    email: string;
+    operadora: string;
+    observacao: string;
+    clinica?: string;
+    hasCompanion: boolean;
+    companionName?: string;
+    companionCPF?: string;
+    companionRG?: string;
 }
 
 interface GenerateTermsResponse {
-  consent_data_pdf: string | null;
-  consent_explained_pdf: string | null;
-  minor_age_pdf: string | null;
+    consent_data_pdf: string | null;
+    consent_explained_pdf: string | null;
+    minor_age_pdf: string | null;
+    [key: string]: string | null;
 }
 
+// --- Props Interfaces for Components ---
+interface PatientCardProps {
+    patient: Patient;
+    onViewDetails: (patient: Patient) => void;
+    onAddToWaitlist: (patient: Patient) => void;
+    onGenerateTerms: (patientId: string) => void;
+}
+
+interface PatientActionsMenuProps {
+    patient: Patient;
+    onViewDetails: (patient: Patient) => void;
+    onAddToWaitlist: (patient: Patient) => void;
+    onGenerateTerms: (patientId: string) => void;
+}
+
+interface PatientDetailModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    patient: Patient;
+    isEditing: boolean;
+    editedPatient: Patient | null;
+    onEditToggle: () => void;
+    onInputChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
+    onSaveChanges: () => void;
+    onDelete: () => void;
+}
+
+interface ViewPatientDetailsProps {
+    patient: Patient;
+}
+
+interface EditPatientFormProps {
+    patient: Patient | null;
+    onInputChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
+}
+
+interface DetailSectionProps {
+    title: string;
+    children: React.ReactNode;
+}
+
+interface DetailItemProps {
+    label: string;
+    value?: string | number | null;
+}
+
+interface FormInputProps {
+    label: string;
+    name: string;
+    value: string;
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
+    type?: string;
+    className?: string;
+}
+
+interface WaitingListModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    patientName: string;
+    clinicOptions: string[];
+    selectedClinic: string;
+    onClinicChange: (value: string) => void;
+    onConfirm: () => void;
+}
+
+interface TermsModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onConfirm: (selectedTerms: string[]) => void;
+}
+
+
+const API_BASE_URL = "http://10.95.40.216:8000";
+
+const api: AxiosInstance = axios.create({
+    baseURL: API_BASE_URL,
+    withCredentials: true,
+});
+
+// --- Main Component ---
 const ListagemPage = () => {
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [editedPatient, setEditedPatient] = useState<Patient | null>(null);
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("ATIVO");
+    // --- State Management ---
+    const [patients, setPatients] = useState<Patient[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isMoreLoading, setIsMoreLoading] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
+    const [statusFilter, setStatusFilter] = useState<Patient['status'] | "Todos">("ATIVO");
 
-  const [isWaitingListModalOpen, setIsWaitingListModalOpen] = useState(false);
-  const [clinicOptions, setClinicOptions] = useState<string[]>([
-    "ALTA TECNOLOGIA",
-    "ALTA COMPLEXIDADE",
-    "BUCOMAXILOFACIAL",
-    "COI 1",
-    "COI 2",
-    "COI 3",
-    "CLÍNICA INFANTIL",
-    "DIAGNÓSTICO BUCAL",
-    "DENTÍSTICA",
-    "ESTÉTICA BRANCA E VERMELHA",
-    "ESTOMATOLOGIA",
-    "ENDODONTIA",
-    "GERIATRIA",
-    "ODONTOPEDIATRIA",
-    "ODONTO HOSPITALAR",
-    "ORTODONTIA",
-    "PACIENTES ESPECIAIS",
-    "PERIODONTIA",
-    "REABILITAÇÃO",
-    "RADIOLOGIA",
-  ]);
-  const [selectedClinic, setSelectedClinic] = useState("");
-  const [patientToWait, setPatientToWait] = useState<Patient | null>(null);
+    // Modals and selected data
+    const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [editedPatient, setEditedPatient] = useState<Patient | null>(null);
+    const [isWaitingListModalOpen, setIsWaitingListModalOpen] = useState(false);
+    const [patientToWait, setPatientToWait] = useState<Patient | null>(null);
+    const [isTermsModalOpen, setIsTermsModalOpen] = useState(false);
+    const [currentPatientIdForTerms, setCurrentPatientIdForTerms] = useState<string | null>(null);
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const pageSize = 40;
+    // Waiting list specific state
+    const [clinicOptions] = useState<string[]>([
+        "ALTA TECNOLOGIA", "ALTA COMPLEXIDADE", "BUCOMAXILOFACIAL", "COI 1", "COI 2", "COI 3",
+        "CLÍNICA INFANTIL", "DIAGNÓSTICO BUCAL", "DENTÍSTICA", "ESTÉTICA BRANCA E VERMELHA",
+        "ESTOMATOLOGIA", "ENDODONTIA", "GERIATRIA", "ODONTOPEDIATRIA", "ODONTO HOSPITALAR",
+        "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO T1", "REABILITAÇÃO T2", "RADIOLOGIA",
+    ]);
+    const [selectedClinic, setSelectedClinic] = useState("");
 
-  // Novos estados para geração de termos
-  const [showModal, setShowModal] = useState(false);
-  const [currentPatientId, setCurrentPatientId] = useState<string | null>(null);
-  const [generatedTerms, setGeneratedTerms] = useState<GenerateTermsResponse>({
-    consent_data_pdf: null,
-    consent_explained_pdf: null,
-    minor_age_pdf: null,
-  });
-
-  useEffect(() => {
-    setPatients([]);
-    setCurrentPage(1);
-    setHasMore(true);
-    fetchPatients(1, true);
-  }, [searchQuery, statusFilter]);
-
-  const fetchPatients = async (page: number, reset: boolean = false) => {
-    try {
-      const skip = (page - 1) * pageSize;
-      const response = await axios.get("http://10.95.40.75:8000/api/pacientes", {
-        params: {
-          nome: searchQuery,
-          matricula: searchQuery,
-          cpf: searchQuery,
-          status: statusFilter !== "Todos" ? statusFilter : undefined,
-          skip: skip,
-          limit: pageSize,
-        },
-      });
-
-      const fetchedPatients: Patient[] = response.data;
-
-      if (reset) {
-        setPatients(fetchedPatients);
-      } else {
-        setPatients((prevPatients) => [...prevPatients, ...fetchedPatients]);
-      }
-
-      if (fetchedPatients.length < pageSize) {
-        setHasMore(false);
-      }
-    } catch (error) {
-      console.error("Erro ao buscar pacientes:", error);
-    }
-  };
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-  };
-
-  const handlePatientClick = async (id: string, clinic?: string) => {
-    try {
-      const response = await axios.get(`http://10.95.40.75:8000/api/pacientes/id/${id}`);
-      const patientData = response.data;
-      if (clinic) {
-        patientData.clinica = clinic;
-      }
-      setSelectedPatient(patientData);
-      setIsEditing(false);
-    } catch (error) {
-      console.error("Erro ao buscar detalhes do paciente:", error);
-    }
-  };
-
-  const handleEditClick = () => {
-    if (selectedPatient) {
-      setEditedPatient({ ...selectedPatient });
-      setIsEditing(true);
-    }
-  };
-
-  const handleUpdatePatient = async () => {
-    if (!editedPatient) return;
-
-    try {
-      const response = await axios.put(
-        `http://10.95.40.75:8000/api/pacientes/${editedPatient.id}`,
-        editedPatient
-      );
-      setSelectedPatient(response.data);
-      setIsEditing(false);
-      setPatients((prevPatients) =>
-        prevPatients.map((p) =>
-          p.id === editedPatient.id && p.clinica === editedPatient.clinica
-            ? response.data
-            : p
-        )
-      );
-    } catch (error) {
-      console.error("Erro ao atualizar paciente:", error);
-    }
-  };
-
-  const handleDeletePatient = async () => {
-    if (!selectedPatient) return;
-
-    const confirmDelete = window.confirm(
-      "Tem certeza de que deseja excluir este paciente?"
-    );
-    if (!confirmDelete) return;
-
-    try {
-      const response = await axios.delete(
-        `http://10.95.40.75:8000/api/pacientes/${selectedPatient.id}`
-      );
-      if (response.status === 200) {
-        setPatients((prevPatients) =>
-          prevPatients.filter(
-            (p) =>
-              p.id !== selectedPatient.id || p.clinica !== selectedPatient.clinica
-          )
-        );
-        setSelectedPatient(null);
-        setIsEditing(false);
-        alert("Paciente excluído com sucesso.");
-      }
-    } catch (error) {
-      console.error("Erro ao excluir paciente:", error);
-      alert("Ocorreu um erro ao excluir o paciente.");
-    }
-  };
-
-  const handleInputChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >
-  ) => {
-    if (!editedPatient) return;
-    const { name, value } = e.target;
-
-    if (name.includes(".")) {
-      const [parentKey, childKey] = name.split(".");
-      setEditedPatient({
-        ...editedPatient,
-        [parentKey]: {
-          ...(editedPatient as any)[parentKey],
-          [childKey]: value,
-        },
-      });
-    } else {
-      setEditedPatient({
-        ...editedPatient,
-        [name]: value,
-      });
-    }
-  };
-
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    setEditedPatient(null);
-  };
-
-  const toggleAdvancedFilters = () => {
-    setShowAdvancedFilters(!showAdvancedFilters);
-  };
-
-  const handleAddToWaitingList = (patient: Patient) => {
-    setPatientToWait(patient);
-    setIsWaitingListModalOpen(true);
-  };
-
-  const confirmAddToWaitingList = async () => {
-    if (!patientToWait || !selectedClinic) {
-      alert("Por favor, selecione uma clínica.");
-      return;
-    }
-
-    try {
-      await axios.post("http://10.95.40.75:8000/api/espera", {
-        patientId: patientToWait.id,
-        clinic: selectedClinic,
-      });
-
-      const newPatient: Patient = {
-        ...patientToWait,
-        status: "Na Lista de Espera",
-        clinica: selectedClinic,
-      };
-      setPatients((prevPatients) =>
-        prevPatients.map((p) => {
-          if (p.id === patientToWait.id) {
-            const newClinicas = p.clinicas ? [...p.clinicas] : [];
-            if (!newClinicas.includes(selectedClinic)) {
-              newClinicas.push(selectedClinic);
+    // Pagination & Infinite Scroll
+    const [currentPage, setCurrentPage] = useState(1);
+    const [hasMore, setHasMore] = useState(true);
+    const pageSize = 20;
+    const observer = useRef<IntersectionObserver>();
+    const lastPatientElementRef = useCallback((node: HTMLElement | null) => {
+        if (isLoading) return;
+        if (observer.current) observer.current.disconnect();
+        observer.current = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting && hasMore && !isMoreLoading) {
+                loadMorePatients();
             }
-            return {
-              ...p,
-              status: "Na Lista de Espera",
-              clinicas: newClinicas,
-            };
-          }
-          return p;
-        })
-      );
+        });
+        if (node) observer.current.observe(node);
+    }, [isLoading, hasMore, isMoreLoading]);
 
-      setIsWaitingListModalOpen(false);
-      setSelectedClinic("");
-      setPatientToWait(null);
-      alert("Paciente adicionado à lista de espera com sucesso!");
-    } catch (error) {
-      console.error("Erro ao adicionar à lista de espera:", error);
-      alert("Ocorreu um erro ao adicionar à lista de espera.");
-    }
-  };
 
-  const cancelAddToWaitingList = () => {
-    setIsWaitingListModalOpen(false);
-    setSelectedClinic("");
-    setPatientToWait(null);
-  };
-
-  const loadMorePatients = () => {
-    const nextPage = currentPage + 1;
-    setCurrentPage(nextPage);
-    fetchPatients(nextPage);
-  };
-
-  const getCardClass = (status: string) => {
-    switch (status) {
-      case "ATIVO":
-        return "bg-white border border-blue-500";
-      case "FALECIDO":
-        return "bg-red-100 border border-red-500";
-      case "INATIVO":
-        return "bg-gray-100 border border-gray-500";
-      case "Na Lista de Espera":
-        return "bg-yellow-100 border border-yellow-500";
-      default:
-        return "bg-white border border-blue-500";
-    }
-  };
-
-  // Função para abrir o modal de geração de termos
-  const handleGenerateTermsClick = (patientId: string) => {
-    setCurrentPatientId(patientId);
-    setShowModal(true);
-  };
-
-  // Função para lidar com a geração de termos
-  const handleGenerateTerms = async (selectedTerms: string[]) => {
-    if (!currentPatientId) return;
-
-    try {
-      const response = await fetch(
-        `http://10.95.40.75:8000/api/generate_terms/${currentPatientId}`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ terms: selectedTerms }),
+    // --- Data Fetching ---
+    const fetchPatients = useCallback(async (page: number, query: string, status: string) => {
+        const loadingSetter = page === 1 ? setIsLoading : setIsMoreLoading;
+        loadingSetter(true);
+        try {
+            const response = await api.get(`/api/pacientes`, {
+                params: {
+                    nome: query,
+                    matricula: query,
+                    cpf: query,
+                    status: status !== "Todos" ? status : undefined,
+                    skip: (page - 1) * pageSize,
+                    limit: pageSize,
+                },
+            });
+            setPatients(prev => page === 1 ? response.data : [...prev, ...response.data]);
+            setHasMore(response.data.length === pageSize);
+            setCurrentPage(page);
+        } catch (error) {
+            console.error("Erro ao buscar pacientes:", error);
+            if (page === 1) setPatients([]);
+        } finally {
+            loadingSetter(false);
         }
-      );
+    }, []);
 
-      const data: GenerateTermsResponse = await response.json();
-      console.log("Resposta do Backend:", data);
+    useEffect(() => {
+        const handler = setTimeout(() => {
+            fetchPatients(1, searchQuery, statusFilter);
+        }, 500); // Debounce
+        return () => clearTimeout(handler);
+    }, [searchQuery, statusFilter, fetchPatients]);
 
-      if (response.ok) {
-        setGeneratedTerms(data);
-        setShowModal(false);
-        if (data.consent_data_pdf) {
-          downloadPDF(
-            `http://10.95.40.75:8000${data.consent_data_pdf}`,
-            "TERMO_CONSENTIMENTO_TRATAMENTO_DE_DADOS.pdf"
-          );
+    const loadMorePatients = () => {
+        if (!isMoreLoading && hasMore) {
+            fetchPatients(currentPage + 1, searchQuery, statusFilter);
         }
-        if (data.consent_explained_pdf) {
-          downloadPDF(
-            `http://10.95.40.75:8000${data.consent_explained_pdf}`,
-            "TERMO_CONSENTIMENTO_LIVRE_E_ESCLARECIDO.pdf"
-          );
-        }
-        if (data.minor_age_pdf) {
-          downloadPDF(
-            `http://10.95.40.75:8000${data.minor_age_pdf}`,
-            "TERMO_DE_MENOR_DE_IDADE.pdf"
-          );
-        }
-      } else {
-        console.error("Erro ao gerar os termos:", data);
-        alert(data.detail || "Erro ao gerar os termos.");
-      }
-    } catch (error: any) {
-      console.error("Erro ao gerar os termos:", error);
-      alert("Erro ao gerar os termos.");
-    }
-  };
+    };
 
-  // Função para baixar PDFs
-  const downloadPDF = (url: string, filename: string) => {
-    saveAs(url, filename);
-  };
-
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-white p-6">
-      <h1 className="text-5xl font-extrabold text-center text-blue-800 mb-12">
-        Listagem de Pacientes
-      </h1>
-
-      <div className="max-w-7xl mx-auto mb-12">
-        <div className="bg-white shadow-lg rounded-xl p-6">
-          <div className="flex flex-col md:flex-row items-center md:space-x-6">
-            <div className="relative flex-1 w-full mb-4 md:mb-0">
-              <FiSearch
-                className="absolute left-4 top-3.5 text-gray-400"
-                size={24}
-              />
-              <input
-                type="text"
-                placeholder="Pesquisar por nome, matrícula ou CPF..."
-                value={searchQuery}
-                onChange={handleSearchChange}
-                className="w-full pl-14 pr-6 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
-              />
-            </div>
-            <button
-              onClick={toggleAdvancedFilters}
-              className="flex items-center bg-blue-600 text-white px-6 py-3 rounded-full hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
-            >
-              <FiFilter className="mr-2" size={20} />
-              Filtrar
-              <FiChevronDown
-                className={`ml-2 transform transition-transform ${
-                  showAdvancedFilters ? "rotate-180" : ""
-                }`}
-                size={20}
-              />
-            </button>
-          </div>
-
-          <Transition
-            show={showAdvancedFilters}
-            enter="transition-opacity duration-300"
-            enterFrom="opacity-0"
-            enterTo="opacity-100"
-            leave="transition-opacity duration-200"
-            leaveFrom="opacity-100"
-            leaveTo="opacity-0"
-          >
-            <div className="mt-6 border-t border-gray-200 pt-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-gray-700 font-semibold mb-2">
-                    Status
-                  </label>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="block w-full border border-gray-300 rounded-md shadow-sm p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="Todos">Todos</option>
-                    <option value="ATIVO">ATIVO</option>
-                    <option value="FALECIDO">FALECIDO</option>
-                    <option value="INATIVO">INATIVO</option>
-                    <option value="Na Lista de Espera">Na Lista de Espera</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </Transition>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto grid grid-cols-1 gap-8">
-        {patients.length === 0 ? (
-          <p className="text-center text-gray-500">Nenhum paciente encontrado.</p>
-        ) : (
-          patients.map((patient, index) => (
-            <div
-              key={`${patient.id}-${index}`}
-              className={`${getCardClass(
-                patient.status
-              )} rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 p-6`}
-            >
-              <div className="mb-4">
-                <span className="text-lg font-bold">Matrícula: {patient.matricula}</span>
-              </div>
-              <div className="flex items-center mb-4">
-                <div className="w-16 h-16 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
-                  {patient.avatar ? (
-                    <img
-                      src={patient.avatar}
-                      alt={patient.nome}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="text-2xl text-blue-600 font-bold">
-                      {patient.nome.charAt(0)}
-                    </span>
-                  )}
-                </div>
-                <div className="ml-6">
-                  <h3 className="text-2xl font-semibold text-gray-800">
-                    {patient.nome}
-                  </h3>
-                  <p className="text-gray-500">{patient.profissao || "Nenhuma"}</p>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex items-center">
-                  <FiCalendar className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Nascimento:</strong> {new Date(patient.nascimento).toLocaleDateString()}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>CPF:</strong> {patient.cpf}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiPhone className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Tel. Residencial:</strong> {patient.telResidencial || "Nenhum"}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiPhone className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Celular:</strong> {patient.celular || "Nenhum"}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Profissão:</strong> {patient.profissao || "Nenhuma"}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiUser className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Status:</strong> {patient.status}
-                  </span>
-                </div>
-                <div className="flex items-center">
-                  <FiFileText className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    <strong>Observações:</strong>{" "}
-                    {patient.observacoes || "Nenhuma"}
-                  </span>
-                </div>
-                {patient.status !== "ATIVO" && patient.clinicas && patient.clinicas.length > 0 && (
-                  <div className="flex items-center col-span-1 md:col-span-2 mt-2">
-                    <FiHome className="text-blue-600 mr-2" size={20} />
-                    <span className="text-gray-700">
-                      <strong>Clínicas:</strong> {patient.clinicas.join(", ")}
-                    </span>
-                  </div>
-                )}
-                {patient.hasCompanion && (
-                  <div className="col-span-1 md:col-span-2 mt-4 bg-gray-100 p-4 rounded-lg">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Dados do Acompanhante
-                    </h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="flex items-center">
-                        <FiUser className="text-blue-600 mr-2" size={20} />
-                        <span className="text-gray-700">
-                          <strong>Nome:</strong> {patient.companionName || "Nenhum"}
-                        </span>
-                      </div>
-                      <div className="flex items-center">
-                        <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                        <span className="text-gray-700">
-                          <strong>CPF:</strong> {patient.companionCPF || "Nenhum"}
-                        </span>
-                      </div>
-                      <div className="flex items-center">
-                        <FiFileText className="text-blue-600 mr-2" size={20} />
-                        <span className="text-gray-700">
-                          <strong>RG:</strong> {patient.companionRG || "Nenhum"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="mt-4">
-                <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                  Endereço Residencial
-                </h4>
-                <div className="flex items-center">
-                  <FiHome className="text-blue-600 mr-2" size={20} />
-                  <span className="text-gray-700">
-                    {patient.residencial.endereco}, Nº {patient.residencial.numero},{" "}
-                    {patient.residencial.complemento || "Sem complemento"}, {patient.residencial.bairro}, {patient.residencial.cidade} - {patient.residencial.uf}, CEP: {patient.residencial.cep || "Nenhum"}
-                  </span>
-                </div>
-              </div>
-              {patient.comercial &&
-                patient.comercial.endereco &&
-                patient.comercial.endereco !== "" && (
-                  <div className="mt-4">
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Endereço Comercial
-                    </h4>
-                    <div className="flex items-center">
-                      <FiMapPin className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        {patient.comercial.endereco}, Nº {patient.comercial.numero},{" "}
-                        {patient.comercial.complemento || "Sem complemento"}, {patient.comercial.bairro}, {patient.comercial.cidade} - {patient.comercial.uf}, CEP: {patient.comercial.cep || "Nenhum"}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              <div className="mt-6 flex justify-end space-x-4">
-                <button
-                  onClick={() => handlePatientClick(patient.id)}
-                  className="flex items-center text-blue-600 hover:text-blue-800"
-                >
-                  <FiEye className="mr-2" size={20} /> Detalhes
-                </button>
-                <button
-                  onClick={() => handleAddToWaitingList(patient)}
-                  className={`flex items-center ${
-                    patient.status !== "Na Lista de Espera"
-                      ? "text-yellow-600 hover:text-yellow-800"
-                      : "text-green-600 hover:text-green-800"
-                  }`}
-                >
-                  <FiUser className="mr-2" size={20} />{" "}
-                  {patient.status !== "Na Lista de Espera"
-                    ? "Lista de Espera"
-                    : "Nova Lista de Espera"}
-                </button>
-                <button
-                  onClick={() => handleGenerateTermsClick(patient.id)}
-                  className="flex items-center text-indigo-600 hover:text-indigo-800"
-                >
-                  <FiFileText className="mr-2" size={20} /> Gerar Termo
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {hasMore && patients.length > 0 && (
-        <div className="max-w-7xl mx-auto mt-8 flex justify-center">
-          <button
-            onClick={loadMorePatients}
-            className="bg-blue-600 text-white px-6 py-3 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
-          >
-            Exibir mais
-          </button>
-        </div>
-      )}
-
-      {selectedPatient && (
-        <div
-          className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-          onClick={() => {
-            setSelectedPatient(null);
+    // --- Event Handlers ---
+    const openPatientDetails = useCallback(async (patient: Patient) => {
+        try {
+            const response = await api.get(`${API_BASE_URL}/api/pacientes/id/${patient.id}`);
+            setSelectedPatient(response.data);
+            setEditedPatient(JSON.parse(JSON.stringify(response.data))); // Deep copy for editing
+            setIsDetailModalOpen(true);
             setIsEditing(false);
-          }}
-        >
-          <div
-            className="bg-white p-8 rounded-lg shadow-xl z-50 max-w-2xl w-full relative overflow-y-auto max-h-screen"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="absolute top-4 right-4 text-gray-600 hover:text-gray-800"
-              onClick={() => {
-                setSelectedPatient(null);
-                setIsEditing(false);
-              }}
-            >
-              <FiX size={24} />
-            </button>
-            <h2 className="text-3xl font-bold text-blue-700 mb-6">
-              {isEditing ? "Editar Paciente" : "Detalhes do Paciente"}
-            </h2>
-            <div className="space-y-6">
-              {isEditing ? (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-gray-700">Nome</label>
-                      <input
-                        type="text"
-                        name="nome"
-                        value={editedPatient?.nome || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">CPF</label>
-                      <input
-                        type="text"
-                        name="cpf"
-                        value={editedPatient?.cpf || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Tel. Residencial</label>
-                      <input
-                        type="text"
-                        name="telResidencial"
-                        value={editedPatient?.telResidencial || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Celular</label>
-                      <input
-                        type="text"
-                        name="celular"
-                        value={editedPatient?.celular || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Observações</label>
-                      <textarea
-                        name="observacoes"
-                        value={editedPatient?.observacoes || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        rows={3}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Matrícula</label>
-                      <input
-                        type="text"
-                        name="matricula"
-                        value={editedPatient?.matricula || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">
-                        Última Matrícula
-                      </label>
-                      <input
-                        type="text"
-                        name="ultimaMatricula"
-                        value={editedPatient?.ultimaMatricula || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Estado Civil</label>
-                      <input
-                        type="text"
-                        name="estadoCivil"
-                        value={editedPatient?.estadoCivil || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">RG</label>
-                      <input
-                        type="text"
-                        name="rg"
-                        value={editedPatient?.rg || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Nacionalidade</label>
-                      <input
-                        type="text"
-                        name="nacionalidade"
-                        value={editedPatient?.nacionalidade || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Sexo</label>
-                      <input
-                        type="text"
-                        name="sexo"
-                        value={editedPatient?.sexo || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Email</label>
-                      <input
-                        type="email"
-                        name="email"
-                        value={editedPatient?.email || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Operadora</label>
-                      <input
-                        type="text"
-                        name="operadora"
-                        value={editedPatient?.operadora || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Observação</label>
-                      <textarea
-                        name="observacao"
-                        value={editedPatient?.observacao || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        rows={3}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">
-                        Data de Nascimento
-                      </label>
-                      <input
-                        type="date"
-                        name="nascimento"
-                        value={editedPatient?.nascimento.split("T")[0] || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-gray-700">Status</label>
-                      <select
-                        name="status"
-                        value={editedPatient?.status || ""}
-                        onChange={handleInputChange}
-                        className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      >
-                        <option value="">Selecione um status</option>
-                        <option value="ATIVO">ATIVO</option>
-                        <option value="FALECIDO">FALECIDO</option>
-                        <option value="INATIVO">INATIVO</option>
-                        <option value="Na Lista de Espera">Na Lista de Espera</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Endereço Residencial
-                    </h4>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-gray-700">Endereço</label>
-                        <input
-                          type="text"
-                          name="residencial.endereco"
-                          value={editedPatient?.residencial.endereco || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">Número</label>
-                        <input
-                          type="text"
-                          name="residencial.numero"
-                          value={editedPatient?.residencial.numero || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">
-                          Complemento
-                        </label>
-                        <input
-                          type="text"
-                          name="residencial.complemento"
-                          value={editedPatient?.residencial.complemento || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">Bairro</label>
-                        <input
-                          type="text"
-                          name="residencial.bairro"
-                          value={editedPatient?.residencial.bairro || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">Cidade</label>
-                        <input
-                          type="text"
-                          name="residencial.cidade"
-                          value={editedPatient?.residencial.cidade || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">UF</label>
-                        <input
-                          type="text"
-                          name="residencial.uf"
-                          value={editedPatient?.residencial.uf || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-gray-700">CEP</label>
-                        <input
-                          type="text"
-                          name="residencial.cep"
-                          value={editedPatient?.residencial.cep || ""}
-                          onChange={handleInputChange}
-                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  {editedPatient.hasCompanion && (
-                    <div className="mt-6">
-                      <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                        Dados do Acompanhante
-                      </h4>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-gray-700">Nome do Acompanhante</label>
-                          <input
-                            type="text"
-                            name="companionName"
-                            value={editedPatient?.companionName || ""}
-                            onChange={handleInputChange}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-gray-700">CPF do Acompanhante</label>
-                          <input
-                            type="text"
-                            name="companionCPF"
-                            value={editedPatient?.companionCPF || ""}
-                            onChange={handleInputChange}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-gray-700">RG do Acompanhante</label>
-                          <input
-                            type="text"
-                            name="companionRG"
-                            value={editedPatient?.companionRG || ""}
-                            onChange={handleInputChange}
-                            className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-3"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  <div>
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Endereço Residencial
-                    </h4>
-                    <div className="flex items-center">
-                      <FiHome className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        {editedPatient?.residencial.endereco}, Nº {editedPatient?.residencial.numero},{" "}
-                        {editedPatient?.residencial.complemento || "Sem complemento"}, {editedPatient?.residencial.bairro}, {editedPatient?.residencial.cidade} - {editedPatient?.residencial.uf}, CEP: {editedPatient?.residencial.cep || "Nenhum"}
-                      </span>
-                    </div>
-                  </div>
-                  {editedPatient?.comercial &&
-                    editedPatient.comercial.endereco &&
-                    editedPatient.comercial.endereco !== "" && (
-                      <div className="mt-4">
-                        <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                          Endereço Comercial
-                        </h4>
-                        <div className="flex items-center">
-                          <FiMapPin className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            {editedPatient.comercial.endereco}, Nº {editedPatient.comercial.numero},{" "}
-                            {editedPatient.comercial.complemento || "Sem complemento"}, {editedPatient.comercial.bairro}, {editedPatient.comercial.cidade} - {editedPatient.comercial.uf}, CEP: {editedPatient.comercial.cep || "Nenhum"}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  <div className="flex justify-end space-x-4 mt-6">
-                    <button
-                      onClick={handleUpdatePatient}
-                      className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700"
-                    >
-                      Salvar
-                    </button>
-                    <button
-                      onClick={handleCancelEdit}
-                      className="bg-gray-600 text-white px-6 py-2 rounded-md hover:bg-gray-700"
-                    >
-                      Cancelar
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex items-center mb-4">
-                    <div className="w-20 h-20 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
-                      {selectedPatient.avatar ? (
-                        <img
-                          src={selectedPatient.avatar}
-                          alt={selectedPatient.nome}
-                          className="w-full h-full rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-3xl text-blue-600 font-bold">
-                          {selectedPatient.nome.charAt(0)}
-                        </span>
-                      )}
-                    </div>
-                    <div className="ml-6">
-                      <h3 className="text-3xl font-semibold text-gray-800">
-                        {selectedPatient.nome}
-                      </h3>
-                      <p className="text-gray-500">
-                        {selectedPatient.profissao}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex items-center">
-                      <FiCalendar className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Nascimento:</strong> {new Date(selectedPatient.nascimento).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>CPF:</strong> {selectedPatient.cpf}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiPhone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Tel. Residencial:</strong> {selectedPatient.telResidencial || "Nenhum"}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiPhone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Celular:</strong> {selectedPatient.celular || "Nenhum"}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Profissão:</strong> {selectedPatient.profissao}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiUser className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Status:</strong> {selectedPatient.status}
-                      </span>
-                    </div>
-                    {selectedPatient.hasCompanion && (
-                      <div className="col-span-1 md:col-span-2 mt-4 bg-gray-100 p-4 rounded-lg">
-                        <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                          Dados do Acompanhante
-                        </h4>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="flex items-center">
-                            <FiUser className="text-blue-600 mr-2" size={20} />
-                            <span className="text-gray-700">
-                              <strong>Nome:</strong> {selectedPatient.companionName || "Nenhum"}
-                            </span>
-                          </div>
-                          <div className="flex items-center">
-                            <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                            <span className="text-gray-700">
-                              <strong>CPF:</strong> {selectedPatient.companionCPF || "Nenhum"}
-                            </span>
-                          </div>
-                          <div className="flex items-center">
-                            <FiFileText className="text-blue-600 mr-2" size={20} />
-                            <span className="text-gray-700">
-                              <strong>RG:</strong> {selectedPatient.companionRG || "Nenhum"}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex items-center">
-                      <FiFileText className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Observações:</strong>{" "}
-                        {selectedPatient.observacoes || "Nenhuma"}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Matrícula:</strong> {selectedPatient.matricula}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Última Matrícula:</strong> {selectedPatient.ultimaMatricula}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiUser className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Estado Civil:</strong> {selectedPatient.estadoCivil}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCreditCard className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>RG:</strong> {selectedPatient.rg}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiUser className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Nacionalidade:</strong> {selectedPatient.nacionalidade}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiUser className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Sexo:</strong> {selectedPatient.sexo}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Email:</strong> {selectedPatient.email}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiPhone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Operadora:</strong> {selectedPatient.operadora}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiFileText className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Observação:</strong>{" "}
-                        {selectedPatient.observacao || "Nenhuma"}
-                      </span>
-                    </div>
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                      Endereço Residencial
-                    </h4>
-                    <div className="flex items-center">
-                      <FiHome className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        {selectedPatient.residencial.endereco}, Nº {selectedPatient.residencial.numero},{" "}
-                        {selectedPatient.residencial.complemento || "Sem complemento"}, {selectedPatient.residencial.bairro}, {selectedPatient.residencial.cidade} - {selectedPatient.residencial.uf}, CEP: {selectedPatient.residencial.cep}
-                      </span>
-                    </div>
-                  </div>
-                  {selectedPatient.comercial &&
-                    selectedPatient.comercial.endereco &&
-                    selectedPatient.comercial.endereco !== "" && (
-                      <div>
-                        <h4 className="text-lg font-semibold text-gray-800 mb-2">
-                          Endereço Comercial
-                        </h4>
-                        <div className="flex items-center">
-                          <FiMapPin className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            {selectedPatient.comercial.endereco}, Nº {selectedPatient.comercial.numero},{" "}
-                            {selectedPatient.comercial.complemento || "Sem complemento"}, {selectedPatient.comercial.bairro}, {selectedPatient.comercial.cidade} - {selectedPatient.comercial.uf}, CEP: {selectedPatient.comercial.cep}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  <div className="flex justify-end space-x-4 mt-6">
-                    <button
-                      onClick={handleEditClick}
-                      className="flex items-center bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700"
-                    >
-                      <FiEdit2 className="mr-2" />
-                      Editar
-                    </button>
-                    <button
-                      onClick={handleDeletePatient}
-                      className="flex items-center bg-red-600 text-white px-6 py-2 rounded-md hover:bg-red-700"
-                    >
-                      <FiX className="mr-2" />
-                      Excluir Paciente
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedPatient(null);
-                        setIsEditing(false);
-                      }}
-                      className="bg-gray-600 text-white px-6 py-2 rounded-md hover:bg-gray-700"
-                    >
-                      Fechar
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+        } catch (error) {
+            console.error("Erro ao buscar detalhes do paciente:", error);
+        }
+    }, []);
 
-      {isWaitingListModalOpen && patientToWait && (
-        <div
-          className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-          onClick={cancelAddToWaitingList}
-        >
-          <div
-            className="bg-white p-8 rounded-lg shadow-xl z-50 max-w-md w-full relative"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="absolute top-4 right-4 text-gray-600 hover:text-gray-800"
-              onClick={cancelAddToWaitingList}
-            >
-              <FiX size={24} />
-            </button>
-            <h2 className="text-2xl font-bold text-yellow-700 mb-6">
-              Adicionar à Lista de Espera
-            </h2>
-            <p className="mb-4">
-              Selecione a clínica para a qual deseja encaminhar o paciente{" "}
-              <strong>{patientToWait.nome}</strong>.
-            </p>
-            <div className="mb-6">
-              <label className="block text-gray-700 font-semibold mb-2">
-                Clínica
-              </label>
-              <select
-                value={selectedClinic}
-                onChange={(e) => setSelectedClinic(e.target.value)}
-                className="block w-full border border-gray-300 rounded-md shadow-sm p-3 focus:outline-none focus:ring-2 focus:ring-yellow-500"
-              >
-                <option value="">Selecione uma clínica</option>
-                {clinicOptions.map((clinic, index) => (
-                  <option key={index} value={clinic}>
-                    {clinic}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex justify-end space-x-4">
-              <button
-                onClick={confirmAddToWaitingList}
-                className="bg-yellow-600 text-white px-6 py-2 rounded-md hover:bg-yellow-700"
-              >
-                Confirmar
-              </button>
-              <button
-                onClick={cancelAddToWaitingList}
-                className="bg-gray-600 text-white px-6 py-2 rounded-md hover:bg-gray-700"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+    const openWaitingListModal = useCallback((patient: Patient) => {
+        setPatientToWait(patient);
+        setIsWaitingListModalOpen(true);
+    }, []);
 
-      {/* Modal para Gerar Termos */}
-      {showModal && (
-        <Modal
-          onClose={() => setShowModal(false)}
-          onConfirm={handleGenerateTerms}
-        />
-      )}
+    const openTermsModal = useCallback((patientId: string) => {
+        setCurrentPatientIdForTerms(patientId);
+        setIsTermsModalOpen(true);
+    }, []);
+
+    const handleUpdatePatient = useCallback(async () => {
+        if (!editedPatient) return;
+        try {
+            const response = await api.put(
+                `${API_BASE_URL}/api/pacientes/${editedPatient.id}`,
+                editedPatient
+            );
+            const updatedPatient = response.data;
+            setSelectedPatient(updatedPatient);
+            setIsEditing(false);
+            setPatients(prev => prev.map(p => p.id === updatedPatient.id ? updatedPatient : p));
+        } catch (error) {
+            console.error("Erro ao atualizar paciente:", error);
+        }
+    }, [editedPatient]);
+
+    const handleDeletePatient = useCallback(async () => {
+        if (!selectedPatient) return;
+        if (window.confirm("Tem certeza de que deseja excluir este paciente? Esta ação não pode ser desfeita.")) {
+            try {
+                await api.delete(`${API_BASE_URL}/api/pacientes/${selectedPatient.id}`);
+                setPatients(prev => prev.filter(p => p.id !== selectedPatient.id));
+                setIsDetailModalOpen(false);
+            } catch (error) {
+                console.error("Erro ao excluir paciente:", error);
+            }
+        }
+    }, [selectedPatient]);
+
+    const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+        if (!editedPatient) return;
+
+        const target = e.target as HTMLInputElement;
+        const { name, value, type } = target;
+        const inputValue = type === 'checkbox' ? target.checked : value;
+
+        setEditedPatient(prev => {
+            if (!prev) return null;
+
+            // Create a deep copy to avoid direct state mutation
+            const newPatientState = JSON.parse(JSON.stringify(prev));
+
+            if (name.includes(".")) {
+                const [parentKey, childKey] = name.split(".");
+                if (!newPatientState[parentKey]) {
+                    newPatientState[parentKey] = {};
+                }
+                newPatientState[parentKey][childKey] = inputValue;
+            } else {
+                (newPatientState as any)[name] = inputValue;
+            }
+            return newPatientState;
+        });
+    }, [editedPatient]);
+
+
+    const closeDetailModal = useCallback(() => {
+        setIsDetailModalOpen(false);
+        setSelectedPatient(null);
+        setEditedPatient(null);
+        setIsEditing(false);
+    }, []);
+
+    const closeWaitingListModal = useCallback(() => {
+        setIsWaitingListModalOpen(false);
+        setSelectedClinic("");
+        setPatientToWait(null);
+    }, []);
+
+    const confirmAddToWaitingList = useCallback(async () => {
+        if (!patientToWait || !selectedClinic) return;
+        try {
+            await api.post(`${API_BASE_URL}/api/espera`, {
+                patientId: patientToWait.id,
+                clinic: selectedClinic,
+            });
+            setPatients(prev => prev.map(p => p.id === patientToWait.id ? { ...p, status: "Na Lista de Espera" } : p));
+            closeWaitingListModal();
+        } catch (error) {
+            console.error("Erro ao adicionar à lista de espera:", error);
+        }
+    }, [patientToWait, selectedClinic, closeWaitingListModal]);
+
+    const handleGenerateTerms = useCallback(async (selectedTerms: string[]) => {
+        if (!currentPatientIdForTerms) return;
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/generate_terms/${currentPatientIdForTerms}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ terms: selectedTerms }),
+            });
+            const data: GenerateTermsResponse = await response.json();
+            if (response.ok) {
+                setIsTermsModalOpen(false);
+                Object.entries(data).forEach(([key, url]) => {
+                    if (url) {
+                        const filename = `${key.toUpperCase().replace(/_/g, ' ')}.pdf`;
+                        saveAs(`${API_BASE_URL}${url}`, filename);
+                    }
+                });
+            } else {
+                console.error("Erro ao gerar os termos:", data);
+            }
+        } catch (error) {
+            console.error("Erro ao gerar os termos:", error);
+        }
+    }, [currentPatientIdForTerms]);
+
+
+    return (
+        <div className="space-y-6 bg-slate-50 min-h-screen p-4 sm:p-6 lg:p-8">
+            {/* Header */}
+            <div>
+                <h1 className="text-3xl font-bold tracking-tight text-slate-900">Listagem de Pacientes</h1>
+                <p className="mt-1 text-sm text-slate-600">
+                    Pesquise, visualize e gerencie os registros de todos os pacientes.
+                </p>
+            </div>
+
+            {/* Filters and Actions */}
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 sticky top-0 z-20">
+                <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                    <div className="relative w-full md:max-w-md">
+                        <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                        <input
+                            type="text"
+                            placeholder="Pesquisar por nome, matrícula ou CPF..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 transition-shadow"
+                        />
+                    </div>
+                    <div className="flex items-center gap-4 w-full md:w-auto">
+                        <select
+                            value={statusFilter}
+                            onChange={(e) => setStatusFilter(e.target.value as Patient['status'] | 'Todos')}
+                            className="w-full md:w-auto border border-slate-300 rounded-lg py-2.5 px-3 focus:ring-2 focus:ring-blue-500 bg-white"
+                        >
+                            <option value="Todos">Todos os Status</option>
+                            <option value="ATIVO">Ativo</option>
+                            <option value="INATIVO">Inativo</option>
+                            <option value="FALECIDO">Falecido</option>
+                            <option value="Na Lista de Espera">Em Espera</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            {/* Patients Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                {isLoading ? (
+                    Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)
+                ) : patients.length > 0 ? (
+                    patients.map((patient, index) => {
+                        if (patients.length === index + 1) {
+                            return (
+                                <div ref={lastPatientElementRef} key={patient.id}>
+                                    <PatientCard
+                                        patient={patient}
+                                        onViewDetails={openPatientDetails}
+                                        onAddToWaitlist={openWaitingListModal}
+                                        onGenerateTerms={openTermsModal}
+                                    />
+                                </div>
+                            );
+                        }
+                        return <PatientCard
+                            key={patient.id}
+                            patient={patient}
+                            onViewDetails={openPatientDetails}
+                            onAddToWaitlist={openWaitingListModal}
+                            onGenerateTerms={openTermsModal}
+                        />;
+                    })
+                ) : (
+                    <div className="col-span-full text-center py-20 bg-white rounded-lg shadow-sm border">
+                        <FiAlertCircle className="mx-auto h-12 w-12 text-slate-400 mb-4" />
+                        <h3 className="text-lg font-medium text-slate-800">Nenhum paciente encontrado</h3>
+                        <p className="text-slate-500 mt-1">Tente ajustar seus filtros de busca.</p>
+                    </div>
+                )}
+            </div>
+
+            {isMoreLoading && (
+                <div className="flex justify-center items-center py-6 gap-2 text-slate-600">
+                    <FiLoader className="animate-spin h-5 w-5" />
+                    <span>Carregando mais pacientes...</span>
+                </div>
+            )}
+
+            {/* --- Modals --- */}
+            <AnimatePresence>
+                {isDetailModalOpen && selectedPatient && (
+                    <PatientDetailModal
+                        isOpen={isDetailModalOpen}
+                        onClose={closeDetailModal}
+                        patient={selectedPatient}
+                        isEditing={isEditing}
+                        editedPatient={editedPatient}
+                        onEditToggle={() => setIsEditing(!isEditing)}
+                        onInputChange={handleInputChange}
+                        onSaveChanges={handleUpdatePatient}
+                        onDelete={handleDeletePatient}
+                    />
+                )}
+
+                {isWaitingListModalOpen && patientToWait && (
+                    <WaitingListModal
+                        isOpen={isWaitingListModalOpen}
+                        onClose={closeWaitingListModal}
+                        patientName={patientToWait.nome}
+                        clinicOptions={clinicOptions}
+                        selectedClinic={selectedClinic}
+                        onClinicChange={setSelectedClinic}
+                        onConfirm={confirmAddToWaitingList}
+                    />
+                )}
+
+                {isTermsModalOpen && currentPatientIdForTerms && (
+                    <TermsModal
+                        isOpen={isTermsModalOpen}
+                        onClose={() => setIsTermsModalOpen(false)}
+                        onConfirm={handleGenerateTerms}
+                    />
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
+
+// --- Sub-components ---
+
+const getStatusChipClass = (status: Patient['status']) => {
+    switch (status) {
+        case "ATIVO": return "bg-emerald-100 text-emerald-800";
+        case "FALECIDO": return "bg-red-100 text-red-800";
+        case "INATIVO": return "bg-slate-200 text-slate-800";
+        case "Na Lista de Espera": return "bg-amber-100 text-amber-800";
+        default: return "bg-slate-100 text-slate-800";
+    }
+};
+
+const SkeletonCard = () => (
+    <div className="bg-white rounded-xl shadow-md border border-slate-200 p-5 animate-pulse">
+        <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-slate-200 rounded-full"></div>
+            <div className="flex-1 space-y-2">
+                <div className="h-5 w-3/4 bg-slate-200 rounded"></div>
+                <div className="h-4 w-1/2 bg-slate-200 rounded"></div>
+            </div>
+        </div>
+        <div className="mt-4 space-y-2">
+            <div className="h-4 w-full bg-slate-200 rounded"></div>
+            <div className="h-4 w-5/6 bg-slate-200 rounded"></div>
+        </div>
+        <div className="mt-4 h-8 w-24 bg-slate-200 rounded-full"></div>
     </div>
-  );
+);
+
+const PatientCard = ({ patient, onViewDetails, onAddToWaitlist, onGenerateTerms }: PatientCardProps) => (
+    <div className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 border border-slate-200 p-5 flex flex-col justify-between">
+        <div>
+            <div className="flex items-start justify-between">
+                <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 bg-slate-100 rounded-full flex-shrink-0 flex items-center justify-center">
+                        <span className="text-xl font-medium text-blue-600">{patient.nome.charAt(0)}</span>
+                    </div>
+                    <div>
+                        <p className="font-bold text-slate-900 leading-tight">{patient.nome}</p>
+                        <p className="text-xs text-slate-500">Matrícula: {patient.matricula}</p>
+                    </div>
+                </div>
+                <PatientActionsMenu
+                    patient={patient}
+                    onViewDetails={onViewDetails}
+                    onAddToWaitlist={onAddToWaitlist}
+                    onGenerateTerms={onGenerateTerms}
+                />
+            </div>
+            <div className="mt-4 text-sm space-y-2">
+                <p className="text-slate-600"><strong className="font-medium text-slate-800">CPF:</strong> {patient.cpf}</p>
+                <p className="text-slate-600"><strong className="font-medium text-slate-800">Celular:</strong> {patient.celular || "Não informado"}</p>
+            </div>
+        </div>
+        <div className="mt-5">
+            <span className={`px-2.5 py-1 text-xs font-semibold rounded-full ${getStatusChipClass(patient.status)}`}>
+                {patient.status}
+            </span>
+        </div>
+    </div>
+);
+
+const PatientActionsMenu = ({ patient, onViewDetails, onAddToWaitlist, onGenerateTerms }: PatientActionsMenuProps) => (
+    <Menu as="div" className="relative inline-block text-left">
+        <Menu.Button className="p-2 rounded-full hover:bg-slate-100 text-slate-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+            <FiMoreVertical size={20} />
+        </Menu.Button>
+        <Transition
+            as={Fragment}
+            enter="transition ease-out duration-100"
+            enterFrom="transform opacity-0 scale-95"
+            enterTo="transform opacity-100 scale-100"
+            leave="transition ease-in duration-75"
+            leaveFrom="transform opacity-100 scale-100"
+            leaveTo="transform opacity-0 scale-95"
+        >
+            <Menu.Items className="absolute right-0 mt-2 w-56 origin-top-right bg-white divide-y divide-slate-100 rounded-md shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-30">
+                <div className="px-1 py-1">
+                    <Menu.Item>
+                        {({ active }) => (
+                            <button onClick={() => onViewDetails(patient)} className={`${active ? 'bg-blue-500 text-white' : 'text-slate-900'} group flex rounded-md items-center w-full px-2 py-2 text-sm`}>
+                                <FiEye className="mr-2 h-5 w-5" /> Ver / Editar Detalhes
+                            </button>
+                        )}
+                    </Menu.Item>
+                    <Menu.Item>
+                        {({ active }) => (
+                            <button onClick={() => onAddToWaitlist(patient)} className={`${active ? 'bg-blue-500 text-white' : 'text-slate-900'} group flex rounded-md items-center w-full px-2 py-2 text-sm`}>
+                                <FiPlus className="mr-2 h-5 w-5" /> Adicionar à Espera
+                            </button>
+                        )}
+                    </Menu.Item>
+                </div>
+                <div className="px-1 py-1">
+                    <Menu.Item>
+                        {({ active }) => (
+                            <button onClick={() => onGenerateTerms(patient.id)} className={`${active ? 'bg-blue-500 text-white' : 'text-slate-900'} group flex rounded-md items-center w-full px-2 py-2 text-sm`}>
+                                <FiFileText className="mr-2 h-5 w-5" /> Gerar Termos
+                            </button>
+                        )}
+                    </Menu.Item>
+                </div>
+            </Menu.Items>
+        </Transition>
+    </Menu>
+);
+
+const PatientDetailModal = ({ isOpen, onClose, patient, isEditing, onEditToggle, onInputChange, onSaveChanges, onDelete, editedPatient }: PatientDetailModalProps) => (
+    <div className="fixed inset-0 z-50 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="flex items-end sm:items-center justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3 }}
+                className="fixed inset-0 bg-black bg-opacity-60 transition-opacity"
+                aria-hidden="true"
+                onClick={onClose}
+            ></motion.div>
+            <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <motion.div
+                initial={{ opacity: 0, y: 50, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 50, scale: 0.9 }}
+                transition={{ duration: 0.3 }}
+                className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-4xl sm:w-full"
+            >
+                <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
+                    <div className="sm:flex sm:items-start">
+                        <div className="mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full bg-blue-100 sm:mx-0 sm:h-10 sm:w-10">
+                            <FiUser className="h-6 w-6 text-blue-600" />
+                        </div>
+                        <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left w-full">
+                            <h3 className="text-xl leading-6 font-bold text-slate-900" id="modal-title">
+                                {isEditing ? `Editando: ${patient.nome}` : `Detalhes de: ${patient.nome}`}
+                            </h3>
+                            <div className="mt-4 max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+                                {isEditing ? (
+                                    <EditPatientForm patient={editedPatient} onInputChange={onInputChange} />
+                                ) : (
+                                    <ViewPatientDetails patient={patient} />
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div className="bg-slate-50 px-4 py-3 sm:px-6 flex flex-col-reverse sm:flex-row sm:justify-between">
+                    <div>
+                        {!isEditing && (
+                             <button type="button" onClick={onDelete} className="mt-3 sm:mt-0 w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-red-600 text-base font-medium text-white hover:bg-red-700 sm:w-auto sm:text-sm">
+                                <FiTrash2 className="mr-2 h-5 w-5"/> Excluir
+                            </button>
+                        )}
+                    </div>
+                    <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
+                        {isEditing ? (
+                            <>
+                                <button type="button" onClick={onEditToggle} className="w-full inline-flex justify-center rounded-md border border-slate-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-slate-700 hover:bg-slate-50 sm:w-auto sm:text-sm">
+                                    <FiX className="mr-2 h-5 w-5"/> Cancelar
+                                </button>
+                                <button type="button" onClick={onSaveChanges} className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:w-auto sm:text-sm">
+                                    <FiSave className="mr-2 h-5 w-5"/> Salvar Alterações
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <button type="button" onClick={onClose} className="mt-3 sm:mt-0 w-full inline-flex justify-center rounded-md border border-slate-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-slate-700 hover:bg-slate-50 sm:w-auto sm:text-sm">
+                                    Fechar
+                                </button>
+                                <button type="button" onClick={onEditToggle} className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:w-auto sm:text-sm">
+                                    <FiEdit className="mr-2 h-5 w-5"/> Editar
+                                </button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            </motion.div>
+        </div>
+    </div>
+);
+
+const ViewPatientDetails = ({ patient }: ViewPatientDetailsProps) => (
+    <div className="space-y-6 text-sm">
+        <DetailSection title="Informações Pessoais">
+            <DetailItem label="Nome Completo" value={patient.nome} />
+            <DetailItem label="CPF" value={patient.cpf} />
+            <DetailItem label="RG" value={patient.rg} />
+            <DetailItem label="Nascimento" value={new Date(patient.nascimento).toLocaleDateString()} />
+            <DetailItem label="Sexo" value={patient.sexo} />
+            <DetailItem label="Estado Civil" value={patient.estadoCivil} />
+            <DetailItem label="Nacionalidade" value={patient.nacionalidade} />
+            <DetailItem label="Profissão" value={patient.profissao} />
+        </DetailSection>
+        <DetailSection title="Informações de Contato">
+            <DetailItem label="Celular" value={patient.celular} />
+            <DetailItem label="Tel. Residencial" value={patient.telResidencial} />
+            <DetailItem label="Tel. Comercial" value={patient.telComercial} />
+            <DetailItem label="Email" value={patient.email} />
+        </DetailSection>
+        <DetailSection title="Endereço Residencial">
+            <p className="text-slate-700 col-span-2">{`${patient.residencial.endereco}, ${patient.residencial.numero} - ${patient.residencial.bairro}, ${patient.residencial.cidade} - ${patient.residencial.uf}, CEP: ${patient.residencial.cep}`}</p>
+        </DetailSection>
+        {patient.comercial?.endereco && <DetailSection title="Endereço Comercial"><p className="text-slate-700 col-span-2">{`${patient.comercial.endereco}, ${patient.comercial.numero} - ${patient.comercial.bairro}, ${patient.comercial.cidade} - ${patient.comercial.uf}, CEP: ${patient.comercial.cep}`}</p></DetailSection>}
+        {patient.hasCompanion && <DetailSection title="Acompanhante / Responsável"><DetailItem label="Nome" value={patient.companionName} /><DetailItem label="CPF" value={patient.companionCPF} /><DetailItem label="RG" value={patient.companionRG} /></DetailSection>}
+    </div>
+);
+
+const EditPatientForm = ({ patient, onInputChange }: EditPatientFormProps) => {
+    if (!patient) return null;
+    return (
+        <div className="space-y-4 text-sm">
+            <h4 className="font-semibold text-slate-800 border-b pb-2">Informações Pessoais</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FormInput label="Nome" name="nome" value={patient.nome || ''} onChange={onInputChange} />
+                <FormInput label="CPF" name="cpf" value={patient.cpf || ''} onChange={onInputChange} />
+                <FormInput label="Email" name="email" value={patient.email || ''} onChange={onInputChange} />
+                <FormInput label="Celular" name="celular" value={patient.celular || ''} onChange={onInputChange} />
+            </div>
+
+            <h4 className="font-semibold text-slate-800 border-b pb-2 pt-4">Endereço Residencial</h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FormInput label="Endereço" name="residencial.endereco" value={patient.residencial?.endereco || ''} onChange={onInputChange} />
+                <FormInput label="Número" name="residencial.numero" value={patient.residencial?.numero || ''} onChange={onInputChange} />
+                <FormInput label="Bairro" name="residencial.bairro" value={patient.residencial?.bairro || ''} onChange={onInputChange} />
+                <FormInput label="Cidade" name="residencial.cidade" value={patient.residencial?.cidade || ''} onChange={onInputChange} />
+                <FormInput label="UF" name="residencial.uf" value={patient.residencial?.uf || ''} onChange={onInputChange} />
+                <FormInput label="CEP" name="residencial.cep" value={patient.residencial?.cep || ''} onChange={onInputChange} />
+            </div>
+
+            {/* --- SEÇÃO DO RESPONSÁVEL ADICIONADA AQUI --- */}
+            <h4 className="font-semibold text-slate-800 border-b pb-2 pt-4">Acompanhante / Responsável</h4>
+            <div className="flex items-center gap-3 py-2">
+                <input
+                    type="checkbox"
+                    id="hasCompanionEdit"
+                    name="hasCompanion"
+                    checked={!!patient.hasCompanion}
+                    onChange={onInputChange}
+                    className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+                <label htmlFor="hasCompanionEdit" className="text-sm font-medium text-slate-700 cursor-pointer">
+                    O paciente possui um acompanhante/responsável?
+                </label>
+            </div>
+
+            <AnimatePresence>
+                {patient.hasCompanion && (
+                    <motion.div
+                        initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                        animate={{ opacity: 1, height: 'auto', marginTop: '1rem' }}
+                        exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                        transition={{ duration: 0.3 }}
+                        className="grid grid-cols-1 md:grid-cols-2 gap-4 overflow-hidden pl-4 border-l-2 border-slate-200"
+                    >
+                        <FormInput label="Nome do Responsável" name="companionName" value={patient.companionName || ''} onChange={onInputChange} />
+                        <FormInput label="CPF do Responsável" name="companionCPF" value={patient.companionCPF || ''} onChange={onInputChange} />
+                        <FormInput label="RG do Responsável" name="companionRG" value={patient.companionRG || ''} onChange={onInputChange} />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
+};
+
+
+const DetailSection = ({ title, children }: DetailSectionProps) => (
+    <div>
+        <h4 className="font-semibold text-slate-800 border-b pb-2 mb-3">{title}</h4>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-2">{children}</div>
+    </div>
+);
+
+const DetailItem = ({ label, value }: DetailItemProps) => (
+    <div className="flex flex-col">
+        <span className="font-medium text-slate-500">{label}</span>
+        <span className="text-slate-700">{value || 'Não informado'}</span>
+    </div>
+);
+
+const FormInput = ({ label, name, value, onChange, type = "text", className = "" }: FormInputProps) => (
+    <div className={className}>
+        <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
+        <input
+            type={type}
+            name={name}
+            value={value}
+            onChange={onChange}
+            className="block w-full border border-slate-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+        />
+    </div>
+);
+
+const WaitingListModal = ({ isOpen, onClose, patientName, clinicOptions, selectedClinic, onClinicChange, onConfirm }: WaitingListModalProps) => (
+    <Transition show={isOpen} as={Fragment}>
+        <div className="fixed inset-0 z-50 overflow-y-auto">
+            <div className="flex items-center justify-center min-h-screen">
+                <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0" enterTo="opacity-100" leave="ease-in duration-200" leaveFrom="opacity-100" leaveTo="opacity-0">
+                    <div className="fixed inset-0 bg-black bg-opacity-60" onClick={onClose}></div>
+                </Transition.Child>
+                <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0 scale-95" enterTo="opacity-100 scale-100" leave="ease-in duration-200" leaveFrom="opacity-100 scale-100" leaveTo="opacity-0 scale-95">
+                    <div className="bg-white rounded-lg shadow-xl transform transition-all max-w-md w-full p-6">
+                        <h3 className="text-lg font-medium text-slate-900">Adicionar à Lista de Espera</h3>
+                        <p className="text-sm text-slate-500 mt-2">Selecione a clínica para encaminhar <strong>{patientName}</strong>.</p>
+                        <div className="mt-4">
+                            <label htmlFor="clinic-select" className="block text-sm font-medium text-slate-700">Clínica</label>
+                            <select id="clinic-select" value={selectedClinic} onChange={(e) => onClinicChange(e.target.value)} className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-slate-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md">
+                                <option value="">Selecione uma clínica</option>
+                                {clinicOptions.map((clinic: string) => <option key={clinic} value={clinic}>{clinic}</option>)}
+                            </select>
+                        </div>
+                        <div className="mt-5 sm:mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
+                            <button type="button" onClick={onConfirm} className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 sm:col-start-2 sm:text-sm">Confirmar</button>
+                            <button type="button" onClick={onClose} className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-slate-700 hover:bg-slate-50 sm:mt-0 sm:col-start-1 sm:text-sm">Cancelar</button>
+                        </div>
+                    </div>
+                </Transition.Child>
+            </div>
+        </div>
+    </Transition>
+);
+
+const TermsModal = ({ isOpen, onClose, onConfirm }: TermsModalProps) => {
+    const [selectedTerms, setSelectedTerms] = useState<string[]>([]);
+    const allTerms = [
+        "Termo de Consentimento de Tratamento de Dados",
+        "Termo de Livre Esclarecimento",
+        "Termo para Menor de Idade"
+    ];
+
+    const handleCheckboxChange = (term: string) => {
+        setSelectedTerms(prev =>
+            prev.includes(term) ? prev.filter(t => t !== term) : [...prev, term]
+        );
+    };
+
+    const handleConfirm = () => {
+        if (selectedTerms.length > 0) {
+            onConfirm(selectedTerms);
+        }
+    };
+
+    return (
+        <Transition show={isOpen} as={Fragment}>
+            <div className="fixed inset-0 z-50 overflow-y-auto">
+                <div className="flex items-center justify-center min-h-screen">
+                    <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0" enterTo="opacity-100" leave="ease-in duration-200" leaveFrom="opacity-100" leaveTo="opacity-0">
+                        <div className="fixed inset-0 bg-black bg-opacity-60" onClick={onClose}></div>
+                    </Transition.Child>
+                    <Transition.Child as={Fragment} enter="ease-out duration-300" enterFrom="opacity-0 scale-95" enterTo="opacity-100 scale-100" leave="ease-in duration-200" leaveFrom="opacity-100 scale-100" leaveTo="opacity-0 scale-95">
+                        <div className="bg-white rounded-lg shadow-xl transform transition-all max-w-md w-full p-6">
+                            <h3 className="text-lg font-medium text-slate-900">Gerar Termos para Paciente</h3>
+                            <p className="text-sm text-slate-500 mt-2">Selecione os termos que deseja gerar e baixar.</p>
+                            <div className="mt-4 space-y-3">
+                                {allTerms.map(term => (
+                                    <label key={term} className="flex items-center space-x-3 p-2 rounded-md hover:bg-slate-50 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedTerms.includes(term)}
+                                            onChange={() => handleCheckboxChange(term)}
+                                            className="h-5 w-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                        />
+                                        <span className="text-sm text-slate-700">{term}</span>
+                                    </label>
+                                ))}
+                            </div>
+                            <div className="mt-5 sm:mt-6 sm:grid sm:grid-cols-2 sm:gap-3 sm:grid-flow-row-dense">
+                                <button type="button" onClick={handleConfirm} disabled={selectedTerms.length === 0} className="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 disabled:bg-slate-400 sm:col-start-2 sm:text-sm">Gerar e Baixar</button>
+                                <button type="button" onClick={onClose} className="mt-3 w-full inline-flex justify-center rounded-md border border-slate-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-slate-700 hover:bg-slate-50 sm:mt-0 sm:col-start-1 sm:text-sm">Cancelar</button>
+                            </div>
+                        </div>
+                    </Transition.Child>
+                </div>
+            </div>
+        </Transition>
+    );
 };
 
 export default ListagemPage;

@@ -1,30 +1,23 @@
-// espera/page.tsx
-
+// src/app/espera/page.tsx
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, Fragment, useCallback } from "react";
 import axios, { AxiosInstance } from "axios";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  FiSearch,
-  FiEye,
-  FiX,
-  FiCalendar,
-  FiBriefcase,
-  FiFileText,
-  FiList,
-  FiMail,
-  FiPhone,
-  FiUser,
-  FiSmartphone,
-  FiHome,
-} from "react-icons/fi";
+  Search, Eye, X, Calendar, Briefcase, FileText, List, Mail, Phone, User,
+  Smartphone, Home, AlertCircle, Loader, Users, Trash2, Menu
+} from "lucide-react";
 import debounce from "lodash.debounce";
 
+const API_BASE_URL = "http://10.95.40.216:8000";
+
 const api: AxiosInstance = axios.create({
-  baseURL: "http://10.95.40.75:8000",
-  timeout: 5000,
+  baseURL: API_BASE_URL,
+  timeout: 8000,
 });
 
+// --- Type Definitions ---
 interface Address {
   endereco: string;
   numero: string;
@@ -72,15 +65,94 @@ interface Clinic {
   patientCount: number;
 }
 
+// --- Props Interfaces for Components ---
+interface DetailItemProps {
+    icon: React.ElementType;
+    label: string;
+    value?: string | number | null;
+}
+
+interface ModalBaseProps {
+    isOpen: boolean;
+    onClose: () => void;
+    children: React.ReactNode;
+    maxWidth?: string;
+}
+
+interface PatientRowProps {
+    patient: WaitingPatient;
+    onViewDetails: (patient: WaitingPatient) => void;
+    onDelete: (patient: WaitingPatient) => void;
+}
+
+interface EmptyStateProps {
+    icon: React.ElementType;
+    title: string;
+    message: string;
+}
+
+interface PatientDetailModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    patient: WaitingPatient | null;
+}
+
+interface ConfirmDeleteModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onConfirm: () => void;
+    patientName?: string;
+}
+
+
+// --- Reusable Components ---
+const DetailItem = ({ icon: Icon, label, value }: DetailItemProps) => (
+    <div className="flex items-start gap-3">
+        <Icon className="h-5 w-5 text-slate-400 mt-0.5 shrink-0" />
+        <div>
+            <p className="text-sm text-slate-500">{label}</p>
+            <span className="font-semibold text-slate-800">{value || 'Não informado'}</span>
+        </div>
+    </div>
+);
+
+const ModalBase = ({ isOpen, onClose, children, maxWidth = "max-w-4xl" }: ModalBaseProps) => (
+    <AnimatePresence>
+        {isOpen && (
+            <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+                onClick={onClose}
+            >
+                <motion.div
+                    initial={{ scale: 0.95, y: 20 }}
+                    animate={{ scale: 1, y: 0 }}
+                    exit={{ scale: 0.95, y: 20 }}
+                    transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                    className={`relative bg-white rounded-2xl shadow-2xl w-full ${maxWidth}`}
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    {children}
+                </motion.div>
+            </motion.div>
+        )}
+    </AnimatePresence>
+);
+
+// --- Page Component ---
 const EsperaPage = () => {
   const [clinics, setClinics] = useState<Clinic[]>([]);
   const [selectedClinic, setSelectedClinic] = useState<string | null>(null);
   const [waitingPatients, setWaitingPatients] = useState<WaitingPatient[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedPatient, setSelectedPatient] = useState<WaitingPatient | null>(null);
-  const [isLoadingClinics, setIsLoadingClinics] = useState(false);
+  const [isLoadingClinics, setIsLoadingClinics] = useState(true);
   const [isLoadingPatients, setIsLoadingPatients] = useState(false);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isConfirmDeleteModalOpen, setConfirmDeleteModalOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const fetchClinics = useCallback(async () => {
@@ -89,44 +161,33 @@ const EsperaPage = () => {
     try {
       const response = await api.get<Clinic[]>("/api/clinicas");
       setClinics(response.data);
-    } catch (err: any) {
-      console.error("Erro ao buscar clínicas:", err);
-      if (err.response) {
-        setError(`Erro: ${err.response.status} - ${err.response.data.detail || 'Erro no servidor.'}`);
-      } else if (err.request) {
-        setError("Erro de rede. Por favor, verifique sua conexão.");
-      } else {
-        setError("Ocorreu um erro inesperado.");
+      if (response.data.length > 0 && !selectedClinic) {
+        setSelectedClinic(response.data[0].clinic);
       }
+    } catch (err) {
+      console.error("Erro ao buscar clínicas:", err);
+      setError("Não foi possível carregar as clínicas. Tente novamente mais tarde.");
     } finally {
       setIsLoadingClinics(false);
     }
-  }, []);
+  }, [selectedClinic]);
 
   const fetchWaitingPatients = useCallback(
     debounce(async (clinic: string, query: string) => {
+      if (!clinic) return;
       setIsLoadingPatients(true);
       setError(null);
       try {
-        const params: any = {
-          clinic,
-          nome: query || undefined,
-        };
+        const params = { clinic, nome: query || undefined };
         const response = await api.get<WaitingPatient[]>("/api/espera", { params });
         setWaitingPatients(response.data);
-      } catch (err: any) {
-        console.error("Erro ao buscar pacientes na lista de espera:", err);
-        if (err.response) {
-          setError(`Erro: ${err.response.status} - ${err.response.data.detail || 'Erro no servidor.'}`);
-        } else if (err.request) {
-          setError("Erro de rede. Por favor, verifique sua conexão.");
-        } else {
-          setError("Ocorreu um erro inesperado.");
-        }
+      } catch (err) {
+        console.error("Erro ao buscar pacientes:", err);
+        setError("Não foi possível carregar os pacientes da clínica selecionada.");
       } finally {
         setIsLoadingPatients(false);
       }
-    }, 500),
+    }, 300),
     []
   );
 
@@ -140,316 +201,300 @@ const EsperaPage = () => {
     } else {
       setWaitingPatients([]);
     }
-    return () => {
-      fetchWaitingPatients.cancel();
-    };
+    return () => fetchWaitingPatients.cancel();
   }, [selectedClinic, searchQuery, fetchWaitingPatients]);
-
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchQuery(e.target.value);
-  };
-
-  const handleClinicSelect = (clinic: string) => {
-    setSelectedClinic(clinic);
-    setSearchQuery("");
-  };
 
   const handleViewDetails = (patient: WaitingPatient) => {
     setSelectedPatient(patient);
-    setShowDetailsModal(true);
+    setIsModalOpen(true);
   };
 
-  const handleCloseModal = () => {
-    setSelectedPatient(null);
-    setShowDetailsModal(false);
+  const handleDeleteRequest = (patient: WaitingPatient) => {
+    setSelectedPatient(patient);
+    setConfirmDeleteModalOpen(true);
   };
 
-  const handleDeletePatient = async (patientId: string) => {
+  const confirmDeletePatient = async () => {
+    if (!selectedPatient) return;
     try {
-      await api.delete(`/api/espera/${patientId}`);
-      setWaitingPatients(prevPatients => prevPatients.filter(patient => patient.id !== patientId));
-    } catch (err: any) {
-      console.error("Erro ao excluir paciente da lista de espera:", err);
-      if (err.response) {
-        setError(`Erro: ${err.response.status} - ${err.response.data.detail || 'Erro no servidor.'}`);
-      } else if (err.request) {
-        setError("Erro de rede. Por favor, verifique sua conexão.");
-      } else {
-        setError("Ocorreu um erro inesperado.");
-      }
+      await api.delete(`/api/espera/${selectedPatient.id}`);
+      setWaitingPatients(prev => prev.filter(p => p.id !== selectedPatient.id));
+      setClinics(prev => prev.map(c => c.clinic === selectedPatient.clinic ? {...c, patientCount: Math.max(0, c.patientCount - 1)} : c));
+      setConfirmDeleteModalOpen(false);
+      setSelectedPatient(null);
+    } catch (err) {
+      console.error("Erro ao excluir paciente:", err);
+      setError("Falha ao excluir paciente.");
     }
   };
+  
+  const handleSelectClinic = (clinic: string) => {
+    setSelectedClinic(clinic);
+    if (isSidebarOpen) {
+        setIsSidebarOpen(false);
+    }
+  }
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-blue-800 text-white py-6 shadow-md">
-        <h1 className="text-3xl font-bold text-center">Lista de Espera de Pacientes</h1>
-      </header>
-      <div className="flex flex-1">
-        <aside className="w-full md:w-1/4 lg:w-1/5 bg-white shadow-md p-6">
-          <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center">
-            <FiList className="mr-2 text-blue-600" size={24} /> Escolha uma Clínica
-          </h2>
-          {isLoadingClinics ? (
-            <p className="text-center text-gray-500">Carregando clínicas...</p>
-          ) : clinics.length === 0 ? (
-            <p className="text-center text-gray-500">Nenhuma clínica disponível.</p>
-          ) : (
-            <div className="flex flex-col space-y-2">
-              {clinics.map((clinic) => (
+    <div className="min-h-screen bg-slate-100 font-sans">
+      <div className="flex flex-col lg:flex-row">
+        {/* Mobile Header */}
+        <header className="lg:hidden sticky top-0 bg-white/80 backdrop-blur-sm border-b border-slate-200 p-4 flex items-center justify-between z-30">
+          <h1 className="text-lg font-bold text-slate-800">{selectedClinic || "Clínicas"}</h1>
+          <button onClick={() => setIsSidebarOpen(true)} className="p-2 rounded-lg">
+              <Menu size={22} />
+          </button>
+        </header>
+
+        {/* Sidebar */}
+        <AnimatePresence>
+            {isSidebarOpen && (
+                 <motion.div 
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    onClick={() => setIsSidebarOpen(false)} 
+                    className="fixed inset-0 bg-black/30 z-40 lg:hidden"
+                 />
+            )}
+        </AnimatePresence>
+        <aside className={`fixed top-0 left-0 w-72 lg:w-80 bg-white h-full z-50 lg:sticky lg:top-0 lg:h-screen border-r border-slate-200 p-6 flex-col transition-transform duration-300 ease-in-out ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 flex`}>
+          <div className="flex items-center gap-3 mb-8">
+            <div className="p-2 bg-blue-100 rounded-lg">
+                <List className="h-6 w-6 text-blue-600" />
+            </div>
+            <h1 className="text-xl font-bold text-slate-800">Clínicas</h1>
+          </div>
+          <div className="flex-grow overflow-y-auto -mr-4 pr-4 space-y-2">
+            {isLoadingClinics ? (
+              Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-12 bg-slate-200 rounded-lg animate-pulse"></div>
+              ))
+            ) : (
+              clinics.map((clinic) => (
                 <button
                   key={clinic.clinic}
-                  onClick={() => handleClinicSelect(clinic.clinic)}
-                  className={`flex items-center justify-between px-4 py-2 rounded-lg transition 
-                    ${
-                      selectedClinic === clinic.clinic
-                        ? "bg-blue-600 text-white border-blue-600"
-                        : "bg-gray-100 text-gray-800 border-gray-300 hover:bg-blue-50"
-                    }`}
+                  onClick={() => handleSelectClinic(clinic.clinic)}
+                  className={`w-full flex items-center justify-between px-4 py-2.5 rounded-lg text-left transition-all duration-200 group ${
+                    selectedClinic === clinic.clinic
+                      ? "bg-blue-600 text-white shadow-lg shadow-blue-500/30"
+                      : "bg-slate-100 text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                  }`}
                 >
-                  <span>{`${clinic.clinic} (${clinic.patientCount})`}</span>
-                  {selectedClinic === clinic.clinic && <FiX />}
+                  <span className="font-semibold">{clinic.clinic}</span>
+                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold transition-colors ${selectedClinic === clinic.clinic ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-600 group-hover:bg-blue-200'}`}>
+                    {clinic.patientCount}
+                  </span>
                 </button>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </aside>
-        <main className="flex-1 p-6 bg-gray-50">
+
+        {/* Main Content */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+          <header className="mb-8 hidden lg:block">
+            {selectedClinic ? (
+                <>
+                    <h2 className="text-4xl font-bold tracking-tight text-slate-900">{selectedClinic}</h2>
+                    <p className="mt-2 text-lg text-slate-600">Pacientes na lista de espera</p>
+                </>
+            ) : (
+                <h2 className="text-4xl font-bold tracking-tight text-slate-900">Lista de Espera</h2>
+            )}
+          </header>
+          
           {error && (
-            <div className="max-w-7xl mx-auto mb-6">
-              <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative flex items-center justify-between" role="alert">
-                <span className="block sm:inline">{error}</span>
-                <button onClick={() => setError(null)}>
-                  <FiX className="fill-current h-6 w-6 text-red-500" />
-                </button>
-              </div>
+            <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-6 rounded-r-lg" role="alert">
+              <p className="font-bold">Erro</p>
+              <p>{error}</p>
             </div>
           )}
-          {selectedClinic && (
-            <div className="max-w-7xl mx-auto mb-6">
-              <div className="relative">
-                <FiSearch className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
+
+          {selectedClinic ? (
+            <>
+              <div className="relative mb-6">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 h-5 w-5" />
                 <input
                   type="text"
-                  placeholder={`Pesquisar por nome na ${selectedClinic}...`}
+                  placeholder="Pesquisar por nome do paciente..."
                   value={searchQuery}
-                  onChange={handleSearchChange}
-                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300"
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full max-w-lg pl-12 pr-4 py-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow"
                 />
               </div>
-            </div>
-          )}
-          {selectedClinic && (
-            <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {isLoadingPatients ? (
-                <p className="text-center text-gray-500">Carregando pacientes...</p>
-              ) : waitingPatients.length === 0 ? (
-                <p className="text-center text-gray-500">Nenhum paciente na lista de espera desta clínica.</p>
-              ) : (
-                waitingPatients.map((patient) => (
-                  <div
-                    key={patient.id}
-                    className="bg-white rounded-xl shadow-md hover:shadow-lg transition-shadow duration-300 p-6 flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center mb-4">
-                        <div className="w-16 h-16 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
-                          <span className="text-2xl text-blue-600 font-bold">
-                            {patient.userData?.nome?.charAt(0).toUpperCase() || 'N/A'}
-                          </span>
-                        </div>
-                        <div className="ml-4">
-                          <h3 className="text-xl font-semibold text-gray-800">
-                            {patient.userData?.nome || 'N/A'}
-                          </h3>
-                          <p className="text-gray-500">{patient.userData?.profissao || 'N/A'}</p>
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex items-center">
-                          <FiUser className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            <strong>Matrícula:</strong> {patient.userData?.matricula || 'N/A'}
-                          </span>
-                        </div>
-                        <div className="flex items-center">
-                          <FiCalendar className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            <strong>CPF:</strong> {patient.userData?.cpf || 'N/A'}
-                          </span>
-                        </div>
-                        <div className="flex items-center">
-                          <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            <strong>Clínica:</strong> {patient.clinic}
-                          </span>
-                        </div>
-                        <div className="flex items-center">
-                          <FiCalendar className="text-blue-600 mr-2" size={20} />
-                          <span className="text-gray-700">
-                            <strong>Data Adicionado:</strong>{" "}
-                            {new Date(patient.dateAdded).toLocaleDateString()}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-4 flex justify-end space-x-4">
-                      <button
-                        onClick={() => handleViewDetails(patient)}
-                        className="flex items-center text-blue-600 hover:text-blue-800"
-                      >
-                        <FiEye className="mr-2" size={20} /> Detalhes
-                      </button>
-                      <button
-                        onClick={() => handleDeletePatient(patient.id)}
-                        className="flex items-center text-red-600 hover:text-red-800"
-                      >
-                        <FiX className="mr-2" size={20} /> Excluir da Lista de Espera
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-          {selectedPatient && showDetailsModal && (
-            <div
-              className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50 z-50"
-              onClick={handleCloseModal}
-            >
-              <div
-                className="bg-white p-8 rounded-lg shadow-xl z-50 max-w-2xl w-full relative overflow-y-auto max-h-screen"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  className="absolute top-4 right-4 text-gray-600 hover:text-gray-800"
-                  onClick={handleCloseModal}
-                >
-                  <FiX size={24} />
-                </button>
-                <h2 className="text-3xl font-bold text-blue-700 mb-6">
-                  Detalhes do Paciente
-                </h2>
-                <div className="space-y-6">
-                  <div className="flex items-center mb-4">
-                    <div className="w-20 h-20 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
-                      <span className="text-3xl text-blue-600 font-bold">
-                        {selectedPatient.userData?.nome?.charAt(0).toUpperCase() || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="ml-6">
-                      <h3 className="text-3xl font-semibold text-gray-800">
-                        {selectedPatient.userData?.nome || 'N/A'}
-                      </h3>
-                      <p className="text-gray-500">
-                        {selectedPatient.userData?.profissao || 'N/A'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="flex items-center">
-                      <FiUser className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Matrícula:</strong> {selectedPatient.userData?.matricula || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCalendar className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>CPF:</strong> {selectedPatient.userData?.cpf || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiBriefcase className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Clínica:</strong> {selectedPatient.clinic}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiCalendar className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Data Adicionado:</strong>{" "}
-                        {new Date(selectedPatient.dateAdded).toLocaleDateString()}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiMail className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Email:</strong> {selectedPatient.userData?.email || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiPhone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Telefone Residencial:</strong>{" "}
-                        {selectedPatient.userData?.telResidencial || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiSmartphone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Celular:</strong> {selectedPatient.userData?.celular || 'N/A'}
-                      </span>
-                    </div>
-                    <div className="flex items-center">
-                      <FiPhone className="text-blue-600 mr-2" size={20} />
-                      <span className="text-gray-700">
-                        <strong>Operadora:</strong> {selectedPatient.userData?.operadora || 'N/A'}
-                      </span>
-                    </div>
-                    {selectedPatient.userData?.residencial && (
-                      <div className="flex items-start">
-                        <FiHome className="text-blue-600 mr-2" size={20} />
-                        <span className="text-gray-700">
-                          <strong>Endereço Residencial:</strong>{" "}
-                          {selectedPatient.userData?.residencial?.endereco || "N/A"},{" "}
-                          {selectedPatient.userData?.residencial?.numero || "N/A"},{" "}
-                          {selectedPatient.userData?.residencial?.bairro || "N/A"},{" "}
-                          {selectedPatient.userData?.residencial?.cidade || "N/A"} -{" "}
-                          {selectedPatient.userData?.residencial?.uf || "N/A"},{" "}
-                          {selectedPatient.userData?.residencial?.cep || "N/A"}
-                        </span>
-                      </div>
-                    )}
-                    {selectedPatient.userData?.comercial && (
-                      <div className="flex items-start">
-                        <FiHome className="text-blue-600 mr-2" size={20} />
-                        <span className="text-gray-700">
-                          <strong>Endereço Comercial:</strong>{" "}
-                          {selectedPatient.userData?.comercial?.endereco || "N/A"},{" "}
-                          {selectedPatient.userData?.comercial?.numero || "N/A"},{" "}
-                          {selectedPatient.userData?.comercial?.bairro || "N/A"},{" "}
-                          {selectedPatient.userData?.comercial?.cidade || "N/A"} -{" "}
-                          {selectedPatient.userData?.comercial?.uf || "N/A"},{" "}
-                          {selectedPatient.userData?.comercial?.cep || "N/A"}
-                        </span>
-                      </div>
-                    )}
-                    {selectedPatient.observacoes && (
-                      <div className="col-span-2 flex items-start">
-                        <FiFileText className="text-blue-600 mr-2 mt-1" size={20} />
-                        <span className="text-gray-700">
-                          <strong>Observações:</strong> {selectedPatient.observacoes}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex justify-end space-x-4 mt-6">
-                    <button
-                      onClick={handleCloseModal}
-                      className="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700"
-                    >
-                      Fechar
-                    </button>
-                  </div>
+
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left min-w-[640px]">
+                    <thead className="bg-slate-100/80">
+                      <tr>
+                        <th className="p-4 font-semibold text-slate-600">Paciente</th>
+                        <th className="p-4 font-semibold text-slate-600 hidden md:table-cell">Matrícula</th>
+                        <th className="p-4 font-semibold text-slate-600 hidden lg:table-cell">CPF</th>
+                        <th className="p-4 font-semibold text-slate-600">Data de Adição</th>
+                        <th className="p-4 font-semibold text-slate-600 text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {isLoadingPatients ? (
+                        Array.from({ length: 5 }).map((_, i) => <PatientRowSkeleton key={i} />)
+                      ) : waitingPatients.length > 0 ? (
+                        waitingPatients.map((patient) => (
+                           <PatientRow key={patient.id} patient={patient} onViewDetails={handleViewDetails} onDelete={handleDeleteRequest} />
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="py-16">
+                            <EmptyState
+                                icon={Users}
+                                title="Nenhum paciente encontrado"
+                                message={searchQuery ? "Tente ajustar sua busca ou verifique o nome digitado." : "Não há pacientes na lista de espera para esta clínica."}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            </>
+          ) : !isLoadingClinics && (
+            <div className="flex items-center justify-center h-full">
+                <EmptyState
+                    icon={List}
+                    title="Selecione uma clínica"
+                    message="Escolha uma clínica na barra lateral para visualizar os pacientes na lista de espera."
+                />
             </div>
           )}
         </main>
       </div>
+
+      {/* Modals */}
+      <PatientDetailModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} patient={selectedPatient} />
+      <ConfirmDeleteModal isOpen={isConfirmDeleteModalOpen} onClose={() => setConfirmDeleteModalOpen(false)} onConfirm={confirmDeletePatient} patientName={selectedPatient?.userData.nome} />
     </div>
   );
 };
+
+// --- Sub-components ---
+
+const PatientRow = ({ patient, onViewDetails, onDelete }: PatientRowProps) => (
+    <tr className="hover:bg-slate-50 transition-colors duration-150">
+        <td className="p-4">
+            <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-slate-100 rounded-full flex-shrink-0 flex items-center justify-center border-2 border-white shadow-inner">
+                    <span className="text-base font-bold text-blue-600">{patient.userData.nome.charAt(0).toUpperCase()}</span>
+                </div>
+                <div>
+                    <p className="font-bold text-slate-900">{patient.userData.nome}</p>
+                    <p className="text-xs text-slate-500">{patient.userData.email}</p>
+                </div>
+            </div>
+        </td>
+        <td className="p-4 text-slate-600 hidden md:table-cell">{patient.userData.matricula}</td>
+        <td className="p-4 text-slate-600 hidden lg:table-cell">{patient.userData.cpf}</td>
+        <td className="p-4 text-slate-600">{new Date(patient.dateAdded).toLocaleDateString()}</td>
+        <td className="p-4 text-right">
+            <div className="flex items-center justify-end gap-2">
+                <button onClick={() => onViewDetails(patient)} className="p-2 rounded-md text-slate-500 hover:bg-slate-200 hover:text-slate-800 transition-colors"><Eye size={18}/></button>
+                <button onClick={() => onDelete(patient)} className="p-2 rounded-md text-red-500 hover:bg-red-100 transition-colors"><Trash2 size={18}/></button>
+            </div>
+        </td>
+    </tr>
+);
+
+const PatientRowSkeleton = () => (
+    <tr className="animate-pulse">
+        <td className="p-4"><div className="flex items-center gap-3"><div className="w-10 h-10 bg-slate-200 rounded-full"></div><div><div className="h-4 w-28 bg-slate-200 rounded"></div><div className="h-3 w-36 bg-slate-200 rounded mt-1.5"></div></div></div></td>
+        <td className="p-4 hidden md:table-cell"><div className="h-4 w-20 bg-slate-200 rounded"></div></td>
+        <td className="p-4 hidden lg:table-cell"><div className="h-4 w-24 bg-slate-200 rounded"></div></td>
+        <td className="p-4"><div className="h-4 w-24 bg-slate-200 rounded"></div></td>
+        <td className="p-4 text-right"><div className="flex justify-end gap-2"><div className="h-8 w-8 bg-slate-200 rounded-md"></div><div className="h-8 w-8 bg-slate-200 rounded-md"></div></div></td>
+    </tr>
+);
+
+const EmptyState = ({ icon: Icon, title, message }: EmptyStateProps) => (
+    <div className="w-full col-span-full flex flex-col items-center justify-center text-center py-10 px-6">
+        <div className="p-4 bg-slate-200/80 rounded-full mb-5">
+            <Icon className="h-12 w-12 text-slate-500" />
+        </div>
+        <h3 className="text-xl font-semibold text-slate-800">{title}</h3>
+        <p className="text-slate-500 mt-2 max-w-sm">{message}</p>
+    </div>
+);
+
+const PatientDetailModal = ({ isOpen, onClose, patient }: PatientDetailModalProps) => {
+    if (!patient) return null;
+    return (
+        <ModalBase isOpen={isOpen} onClose={onClose} maxWidth="max-w-4xl">
+            <div className="p-8">
+                <div className="flex flex-col sm:flex-row items-start justify-between pb-5 border-b border-slate-200 mb-6 gap-4">
+                    <div className="flex items-center gap-5">
+                        <div className="w-20 h-20 bg-blue-100 rounded-full flex-shrink-0 flex items-center justify-center">
+                            <span className="text-4xl text-blue-600 font-bold">{patient.userData.nome.charAt(0).toUpperCase()}</span>
+                        </div>
+                        <div>
+                            <h2 className="text-3xl font-bold text-slate-900">{patient.userData.nome}</h2>
+                            <p className="text-slate-500 text-lg">Clínica: <span className="font-medium text-slate-700">{patient.clinic}</span></p>
+                        </div>
+                    </div>
+                    <button onClick={onClose} className="p-2 rounded-full text-slate-400 hover:bg-slate-100 absolute top-4 right-4 sm:relative sm:top-0 sm:right-0"><X /></button>
+                </div>
+                <div className="space-y-8 max-h-[65vh] overflow-y-auto pr-4 -mr-4">
+                    <section>
+                        <h3 className="font-semibold text-xl text-slate-800 mb-4">Informações Pessoais</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
+                            <DetailItem icon={User} label="Matrícula" value={patient.userData.matricula} />
+                            <DetailItem icon={FileText} label="CPF" value={patient.userData.cpf} />
+                            <DetailItem icon={FileText} label="RG" value={patient.userData.rg} />
+                            <DetailItem icon={Calendar} label="Nascimento" value={new Date(patient.userData.nascimento).toLocaleDateString()} />
+                            <DetailItem icon={User} label="Sexo" value={patient.userData.sexo} />
+                            <DetailItem icon={Briefcase} label="Profissão" value={patient.userData.profissao} />
+                        </div>
+                    </section>
+                    <section>
+                        <h3 className="font-semibold text-xl text-slate-800 mb-4 pt-6 border-t border-slate-200/80">Contato</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-5">
+                            <DetailItem icon={Smartphone} label="Celular" value={patient.userData.celular} />
+                            <DetailItem icon={Phone} label="Telefone Residencial" value={patient.userData.telResidencial} />
+                            <DetailItem icon={Mail} label="Email" value={patient.userData.email} />
+                        </div>
+                    </section>
+                    {patient.userData.residencial && (
+                        <section>
+                            <h3 className="font-semibold text-xl text-slate-800 mb-4 pt-6 border-t border-slate-200/80">Endereço</h3>
+                            <p className="text-slate-700 flex items-start gap-3 text-base">
+                                <Home className="h-5 w-5 text-slate-400 shrink-0 mt-1"/>
+                                {`${patient.userData.residencial.endereco}, ${patient.userData.residencial.numero} - ${patient.userData.residencial.bairro}, ${patient.userData.residencial.cidade} - ${patient.userData.residencial.uf}`}
+                            </p>
+                        </section>
+                    )}
+                </div>
+            </div>
+        </ModalBase>
+    );
+};
+
+const ConfirmDeleteModal = ({ isOpen, onClose, onConfirm, patientName }: ConfirmDeleteModalProps) => (
+    <ModalBase isOpen={isOpen} onClose={onClose} maxWidth="max-w-md">
+        <div className="p-6 text-center">
+            <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-red-100">
+                <Trash2 className="h-8 w-8 text-red-600" />
+            </div>
+            <h3 className="text-xl leading-6 font-bold text-slate-900 mt-5">Excluir Paciente</h3>
+            <div className="mt-2 px-4 py-3">
+                <p className="text-base text-slate-500">
+                    Tem certeza que deseja remover <br/><strong>{patientName}</strong><br/> da lista de espera?
+                </p>
+            </div>
+            <div className="flex justify-center gap-4 mt-5">
+                <button onClick={onClose} className="px-8 py-2.5 bg-slate-200 text-slate-800 rounded-lg hover:bg-slate-300 font-semibold transition-colors">Cancelar</button>
+                <button onClick={onConfirm} className="px-8 py-2.5 bg-red-600 text-white rounded-lg hover:bg-red-700 font-semibold transition-colors">Excluir</button>
+            </div>
+        </div>
+    </ModalBase>
+);
 
 export default EsperaPage;

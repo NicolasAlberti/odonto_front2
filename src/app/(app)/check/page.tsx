@@ -1,204 +1,162 @@
+/*
+ * =================================================================
+ * src/app/(app)/check/page.tsx (Versão Corrigida)
+ * =================================================================
+ * Código ajustado com tipagem explícita para resolver todos os
+ * erros de compilação do TypeScript.
+ */
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, ChangeEvent } from 'react';
 import axios, { AxiosInstance } from 'axios';
-import DatePicker from 'react-datepicker';
+import DatePicker, { registerLocale } from 'react-datepicker';
+import type { Locale } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import 'react-datepicker/dist/react-datepicker.css';
 import { useForm } from 'react-hook-form';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
-import {
-  FaFilePdf,
-  FaSortUp,
-  FaSortDown,
-} from 'react-icons/fa';
-import { toast, ToastContainer } from 'react-toastify';
+import { FiChevronUp, FiChevronDown, FiFileText, FiCheckSquare, FiSearch, FiCalendar, FiBarChart2, FiPieChart, FiAlertCircle, FiUsers, FiInfo, FiFilter, FiX } from 'react-icons/fi';
+import { toast, ToastContainer, ToastOptions } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { Pie, Bar } from 'react-chartjs-2';
 import {
-  Chart,
-  ArcElement,
-  Tooltip,
-  Legend,
-  CategoryScale,
-  LinearScale,
-  BarElement,
+  Chart, ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title, ChartOptions,
 } from 'chart.js';
 import ReactPaginate from 'react-paginate';
 
-Chart.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement);
+// Register Chart.js components and the date picker locale
+Chart.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title);
+registerLocale('pt-BR', ptBR);
 
+
+// --- API Configuration ---
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.75:8000',
-  timeout: 5000,
+  baseURL: 'http://10.95.40.216:8000',
+  timeout: 8000,
+  withCredentials: true,
 });
 
-interface Vinculos {
+// --- Type Definitions ---
+interface Vinculo {
   id: string;
   alunoNome: string;
   pacienteNome: string;
   dataSolicitada: string;
+  start: string;
   periodo?: string;
   category?: string;
   horarioSolicitado?: string;
-  presenceStatus?: string;
-  check?: string;
+  presenceStatus?: 'PRESENTE' | 'FALTOU' | 'FJ';
+  check?: 'SIM' | 'NAO';
 }
 
 type SortConfig = {
-  key: keyof Vinculos;
+  key: keyof Vinculo;
   direction: 'ascending' | 'descending';
 } | null;
 
+type FormData = {
+  [key: string]: boolean;
+};
+
+
+// --- Main Component ---
 const CheckPage: React.FC = () => {
-  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [reservations, setReservations] = useState<Vinculos[]>([]);
-  const [filteredReservations, setFilteredReservations] = useState<Vinculos[]>([]);
-  const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  // --- State Management ---
+  const [reservations, setReservations] = useState<Vinculo[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isFilterModalOpen, setIsFilterModalOpen] = useState<boolean>(false);
+
+  // Filters
+  const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [sortConfig, setSortConfig] = useState<SortConfig>(null);
   const [categoriaFilter, setCategoriaFilter] = useState<string>('');
   const [periodoFilter, setPeriodoFilter] = useState<string>('');
-  const { register, handleSubmit, reset } = useForm();
 
-  const itemsPerPage = 10;
+  // Table state
+  const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'alunoNome', direction: 'ascending' });
   const [currentPage, setCurrentPage] = useState<number>(0);
+  const itemsPerPage = 10;
 
+  const { register, handleSubmit, reset, watch, setValue } = useForm<FormData>();
+  const watchedIds = watch();
+
+  // --- Data Fetching ---
   useEffect(() => {
     const fetchReservations = async () => {
-      try {
-        const response = await api.get<Vinculos[]>('/api/events');
-        const data: Vinculos[] = response.data;
-        setReservations(data);
-      } catch (error: any) {
-        console.error('Erro ao buscar reservas:', error);
-        if (error.response) {
-          toast.error(`Erro: ${error.response.status} - ${error.response.data.detail || 'Erro no servidor.'}`);
-        } else if (error.request) {
-          toast.error('Erro de rede. Por favor, verifique sua conexão.');
-        } else {
-          toast.error('Ocorreu um erro inesperado.');
-        }
-      }
-    };
-    fetchReservations();
-  }, []);
-
-  useEffect(() => {
-    if (selectedDate) {
-      const selectedDateString = selectedDate.toISOString().split('T')[0];
-      let filtered = reservations.filter(
-        (reservation) => reservation.dataSolicitada === selectedDateString
-      );
-      if (categoriaFilter) {
-        filtered = filtered.filter(
-          (reservation) => reservation.category?.toLowerCase() === categoriaFilter.toLowerCase()
-        );
-      }
-      if (periodoFilter) {
-        filtered = filtered.filter(
-          (reservation) => reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase()
-        );
-      }
-      setFilteredReservations(filtered);
-      setCurrentPage(0);
-    } else {
-      setFilteredReservations([]);
-    }
-  }, [selectedDate, reservations, categoriaFilter, periodoFilter]);
-
-  const onSubmit = async (data: any) => {
-    setIsGenerating(true);
-    try {
-      const checkedIds = Object.keys(data).filter((key) => data[key] === true);
-      if (checkedIds.length === 0) {
-        toast.warn('Nenhuma reserva foi selecionada para atualização.');
-        setIsGenerating(false);
+      if (!selectedDate) {
+        setReservations([]);
         return;
       }
-      await Promise.all(
-        checkedIds.map(async (id) => {
-          await api.put(`/api/events/${id}`, {
-            check: 'SIM',
-          });
-        })
-      );
-      const updatedReservations = reservations.map((reservation) =>
-        checkedIds.includes(reservation.id) ? { ...reservation, check: 'SIM' } : reservation
-      );
-      setReservations(updatedReservations);
-      setFilteredReservations(
-        updatedReservations.filter(
-          (reservation) =>
-            reservation.dataSolicitada === selectedDate?.toISOString().split('T')[0] &&
-            (categoriaFilter ? reservation.category?.toLowerCase() === categoriaFilter.toLowerCase() : true) &&
-            (periodoFilter ? reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase() : true)
-        )
-      );
-      toast.success('Check-List atualizado com sucesso!');
-      generateReport();
-      reset();
-    } catch (error: any) {
-      console.error('Erro ao atualizar check-list:', error);
-      if (error.response) {
-        toast.error(`Erro: ${error.response.status} - ${error.response.data.detail || 'Erro no servidor.'}`);
-      } else if (error.request) {
-        toast.error('Erro de rede. Por favor, verifique sua conexão.');
-      } else {
-        toast.error('Ocorreu um erro inesperado.');
+
+      setIsLoading(true);
+      
+      const startOfDay = new Date(selectedDate);
+      startOfDay.setUTCHours(0, 0, 0, 0);
+
+      const endOfDay = new Date(selectedDate);
+      endOfDay.setUTCHours(23, 59, 59, 999);
+
+      try {
+        const response = await api.get<Vinculo[]>('/api/events', {
+            params: {
+                start: startOfDay.toISOString(),
+                end: endOfDay.toISOString(),
+            }
+        });
+        const formattedData = response.data.map(item => ({ ...item, check: item.check || 'NAO' }));
+        setReservations(formattedData);
+      } catch (error: any) {
+        console.error('Erro ao buscar reservas:', error);
+        toast.error(error.response?.data?.detail || 'Falha ao carregar dados do servidor.', { theme: 'colored' });
+      } finally {
+        setIsLoading(false);
       }
-    }
-    setIsGenerating(false);
-  };
+    };
 
-  const generateReport = () => {
-    if (!selectedDate) {
-      toast.error('Selecione uma data primeiro.');
-      return;
-    }
-    const report = filteredReservations;
-    if (report.length === 0) {
-      toast.warn('Nenhuma reserva encontrada para a data selecionada.');
-      return;
-    }
-    const doc = new jsPDF();
-    doc.setFontSize(18);
-    doc.text(
-      `Relatório de Check-List - ${formatDate(selectedDate.toISOString().split('T')[0])}`,
-      14,
-      22
+    fetchReservations();
+  }, [selectedDate]);
+
+  // --- Memoized Data Processing ---
+  const filteredReservations = useMemo(() => {
+    return reservations.filter(r =>
+      (!categoriaFilter || r.category?.toLowerCase() === categoriaFilter.toLowerCase()) &&
+      (!periodoFilter || r.periodo?.toLowerCase() === periodoFilter.toLowerCase())
     );
-    const tableColumn = ['Nome do Aluno', 'Nome do Paciente', 'Categoria', 'Período', 'Horário Solicitado'];
-    const tableRows: any[] = [];
-    report.forEach((reservation) => {
-      const reservationData = [
-        reservation.alunoNome,
-        reservation.pacienteNome,
-        reservation.category || '',
-        reservation.periodo || '',
-        reservation.horarioSolicitado || '',
-      ];
-      tableRows.push(reservationData);
-    });
-    (doc as any).autoTable({
-      head: [tableColumn],
-      body: tableRows,
-      startY: 30,
-    });
-    const pdfName = `Relatorio_CheckList_${formatDate(
-      selectedDate.toISOString().split('T')[0]
-    )}_${Date.now()}.pdf`;
-    doc.save(pdfName);
-    toast.success('Relatório PDF gerado com sucesso!');
-  };
+  }, [reservations, categoriaFilter, periodoFilter]);
 
-  const formatDate = (dateStr: string | undefined): string => {
-    if (!dateStr) return '';
-    const [year, month, day] = dateStr.split('-');
-    return `${day}/${month}/${year}`;
-  };
+  const searchedReservations = useMemo(() => {
+    if (!searchTerm) return filteredReservations;
+    const lowercasedTerm = searchTerm.toLowerCase();
+    return filteredReservations.filter(r =>
+      r.alunoNome.toLowerCase().includes(lowercasedTerm) ||
+      r.pacienteNome.toLowerCase().includes(lowercasedTerm) ||
+      r.category?.toLowerCase().includes(lowercasedTerm)
+    );
+  }, [filteredReservations, searchTerm]);
 
-  const requestSort = (key: keyof Vinculos) => {
+  const sortedReservations = useMemo(() => {
+    const sortableItems = [...searchedReservations];
+    if (sortConfig !== null) {
+      sortableItems.sort((a, b) => {
+        const aVal = a[sortConfig.key] || '';
+        const bVal = b[sortConfig.key] || '';
+        if (aVal < bVal) return sortConfig.direction === 'ascending' ? -1 : 1;
+        if (aVal > bVal) return sortConfig.direction === 'ascending' ? 1 : -1;
+        return 0;
+      });
+    }
+    return sortableItems;
+  }, [searchedReservations, sortConfig]);
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [categoriaFilter, periodoFilter, searchTerm, selectedDate]);
+
+  // --- Event Handlers ---
+  const handleSort = (key: keyof Vinculo) => {
     let direction: 'ascending' | 'descending' = 'ascending';
     if (sortConfig && sortConfig.key === key && sortConfig.direction === 'ascending') {
       direction = 'descending';
@@ -206,459 +164,313 @@ const CheckPage: React.FC = () => {
     setSortConfig({ key, direction });
   };
 
-  const sortedReservations = React.useMemo(() => {
-    let sortableReservations = [...filteredReservations];
-    if (sortConfig !== null) {
-      sortableReservations.sort((a, b) => {
-        const aValue = (a[sortConfig.key] || '').toLowerCase();
-        const bValue = (b[sortConfig.key] || '').toLowerCase();
-        if (aValue < bValue) {
-          return sortConfig.direction === 'ascending' ? -1 : 1;
-        }
-        if (aValue > bValue) {
-          return sortConfig.direction === 'ascending' ? 1 : -1;
-        }
-        return 0;
-      });
-    }
-    return sortableReservations;
-  }, [filteredReservations, sortConfig]);
+  const handleFormSubmit = async (data: FormData) => {
+    setIsSubmitting(true);
+    const checkedIds = Object.keys(data).filter(key => data[key] && reservations.some(r => r.id === key));
 
-  const filteredAndSearchedReservations = sortedReservations.filter(
-    (reservation) =>
-      (reservation.alunoNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        reservation.pacienteNome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (reservation.category || '').toLowerCase().includes(searchTerm.toLowerCase())) &&
-      (categoriaFilter ? reservation.category?.toLowerCase() === categoriaFilter.toLowerCase() : true) &&
-      (periodoFilter ? reservation.periodo?.toLowerCase() === periodoFilter.toLowerCase() : true)
+    if (checkedIds.length === 0) {
+      toast.warn('Nenhuma reserva selecionada para confirmação.', { theme: 'colored' });
+      setIsSubmitting(false);
+      return;
+    }
+
+    try {
+      await Promise.all(checkedIds.map(id => api.put(`/api/events/${id}`, { check: 'SIM' })));
+      const updatedReservations = reservations.map(r =>
+        checkedIds.includes(r.id) ? { ...r, check: 'SIM' as const } : r
+      );
+      setReservations(updatedReservations);
+      toast.success(`${checkedIds.length} presenças confirmadas com sucesso!`, { theme: 'colored' });
+      reset();
+    } catch (error) {
+      toast.error('Ocorreu um erro ao salvar as confirmações.', { theme: 'colored' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const generatePDFReport = () => {
+    if (!selectedDate || sortedReservations.length === 0) {
+      toast.info('Não há dados para gerar o relatório para a data selecionada.');
+      return;
+    }
+    const doc = new jsPDF();
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.text('Relatório de Presenças', 14, 22);
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Data: ${selectedDate.toLocaleDateString('pt-BR')}`, 14, 30);
+    (doc as any).autoTable({
+      head: [['Aluno', 'Paciente', 'Categoria', 'Período', 'Horário', 'Presença', 'Status']],
+      body: sortedReservations.map(r => [
+        r.alunoNome, r.pacienteNome, r.category || '-', r.periodo || '-',
+        r.horarioSolicitado || '-', r.presenceStatus || '-', r.check === 'SIM' ? 'Confirmado' : 'Pendente'
+      ]),
+      startY: 38, theme: 'grid',
+      headStyles: { fillColor: [22, 163, 74], textColor: 255, fontStyle: 'bold' },
+      styles: { fontSize: 9, cellPadding: 2 },
+      alternateRowStyles: { fillColor: [240, 240, 240] }
+    });
+    doc.save(`relatorio_presenca_${Date.now()}.pdf`);
+    toast.success('Relatório em PDF gerado com sucesso!');
+  };
+
+  // --- Derived State for UI ---
+  const pageCount = Math.ceil(sortedReservations.length / itemsPerPage);
+  const paginatedData = sortedReservations.slice(currentPage * itemsPerPage, (currentPage + 1) * itemsPerPage);
+  const stats = useMemo(() => ({
+    total: filteredReservations.length,
+    completed: filteredReservations.filter(r => r.check === 'SIM').length,
+    pending: filteredReservations.filter(r => r.check !== 'SIM').length
+  }), [filteredReservations]);
+
+  const chartData = useMemo(() => {
+    const categories = Array.from(new Set(filteredReservations.map(r => r.category))).filter(Boolean) as string[];
+    return {
+        pie: {
+          labels: ['Confirmados', 'Pendentes'],
+          datasets: [{
+            data: [stats.completed, stats.pending],
+            backgroundColor: ['#10B981', '#F97316'],
+            borderColor: '#F9FAFB', borderWidth: 2,
+            hoverBackgroundColor: ['#059669', '#EA580C']
+          }]
+        },
+        bar: {
+          labels: categories,
+          datasets: [{
+            label: 'Nº de Reservas',
+            data: categories.map(cat =>
+              filteredReservations.filter(r => r.category === cat).length
+            ),
+            backgroundColor: '#3B82F6', borderRadius: 4,
+            hoverBackgroundColor: '#2563EB'
+          }]
+        }
+    }
+  }, [stats, filteredReservations]);
+
+  const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
+    paginatedData.forEach(item => setValue(item.id, e.target.checked, { shouldDirty: true }));
+  };
+  
+  // NOVO: Função para limpar a seleção
+  const handleClearSelection = () => {
+    reset(); // A função reset do react-hook-form limpa todos os campos
+  };
+
+  const isAllSelected = paginatedData.length > 0 && paginatedData.every(item => watchedIds[item.id]);
+
+  // --- Helper Functions ---
+  const getStatusStyle = (status?: string) => {
+    switch (status?.toUpperCase()) {
+      case 'PRESENTE': return 'bg-emerald-100 text-emerald-800';
+      case 'FALTOU': return 'bg-red-100 text-red-800';
+      case 'FJ': return 'bg-amber-100 text-amber-800';
+      default: return 'bg-slate-100 text-slate-800';
+    }
+  };
+
+  const toastOptions: ToastOptions = {
+    position: "top-right", autoClose: 5000, hideProgressBar: false,
+    closeOnClick: true, pauseOnHover: true, draggable: true,
+  };
+
+  // --- Sub-components ---
+  const FilterPanel = () => (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <h2 className="text-2xl font-bold text-slate-800 flex items-center"><FiFilter className="mr-2" />Filtros</h2>
+        <button onClick={() => setIsFilterModalOpen(false)} className="lg:hidden p-1 rounded-full hover:bg-slate-100">
+          <FiX size={20} />
+        </button>
+      </div>
+      <div className="relative">
+        <label htmlFor="date-picker" className="block text-sm font-medium text-slate-700 mb-1">Data</label>
+        <FiCalendar className="absolute left-3 top-9 text-slate-400 z-10" />
+        <DatePicker id="date-picker" selected={selectedDate} onChange={(date: Date | null) => setSelectedDate(date)} dateFormat="dd/MM/yyyy" locale="pt-BR" className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" placeholderText="Selecione a data" />
+      </div>
+      <div className="relative">
+        <label htmlFor="search-input" className="block text-sm font-medium text-slate-700 mb-1">Pesquisar</label>
+        <FiSearch className="absolute left-3 top-9 text-slate-400" />
+        <input id="search-input" type="text" placeholder="Aluno, paciente..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" />
+      </div>
+      <div>
+        <label htmlFor="category-filter" className="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+        <select id="category-filter" value={categoriaFilter} onChange={(e) => setCategoriaFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
+          <option value="">Todas</option>
+          {["ALTA TECNOLOGIA", "ALTA COMPLEXIDADE", "BUCOMAXILOFACIAL", "COI 1", "COI 2", "COI 2 t1", "COI 2 t2", "COI 3", "CLÍNICA INFANTIL", "DIAGNÓSTICO BUCAL", "DENTÍSTICA", "ESTOMATOLOGIA", "ESTÉTICA BRANCA E VERMELHA", "ENDODONTIA", "GERIATRIA", "ODONTOPEDIATRIA", "ODONTO HOSPITALAR", "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO T1", "REABILITAÇÃO T2", "RADIOLOGIA", "TRIAGEM"].map(cat => <option key={cat} value={cat}>{cat}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="period-filter" className="block text-sm font-medium text-slate-700 mb-1">Período</label>
+        <select id="period-filter" value={periodoFilter} onChange={(e) => setPeriodoFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
+          <option value="">Todos</option>
+          {['Matutino', 'Vespertino', 'Noturno'].map(p => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>
+    </div>
   );
 
-  const pageCount = Math.ceil(filteredAndSearchedReservations.length / itemsPerPage);
-  const handlePageClick = (selectedItem: { selected: number }) => {
-    setCurrentPage(selectedItem.selected);
-  };
-  const offset = currentPage * itemsPerPage;
-  const currentPageData = filteredAndSearchedReservations.slice(offset, offset + itemsPerPage);
-
-  const totalReservas = filteredReservations.length;
-  const totalCheckSim = filteredReservations.filter((r) => r.check === 'SIM').length;
-  const totalCheckNao = filteredReservations.filter((r) => r.check !== 'SIM').length;
-
-  const categoryCountsInterface = filteredReservations.reduce((acc, curr) => {
-    const category = curr.category || 'Outros';
-    acc[category] = (acc[category] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
-
-  const categoryChartDataInterface = {
-    labels: Object.keys(categoryCountsInterface),
-    datasets: [
-      {
-        label: 'Distribuição de Categorias',
-        data: Object.values(categoryCountsInterface),
-        backgroundColor: [
-          '#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A',
-          '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56',
-          '#FF6384', '#36A2EB', '#FFCE56', '#8A2BE2', '#00FA9A',
-          '#FF9F40', '#4BC0C0', '#9966FF', '#C9CBCF', '#FFCD56'
-        ],
-        hoverBackgroundColor: [
-          '#FF6384CC', '#36A2EBCC', '#FFCE56CC', '#8A2BE2CC', '#00FA9ACC',
-          '#FF9F40CC', '#4BC0C0CC', '#9966FFCC', '#C9CBCFCC', '#FFCD56CC',
-          '#FF6384CC', '#36A2EBCC', '#FFCE56CC', '#8A2BE2CC', '#00FA9ACC',
-          '#FF9F40CC', '#4BC0C0CC', '#9966FFCC', '#C9CBCFCC', '#FFCD56CC'
-        ],
-      },
-    ],
-  };
-
-  const categorias = [
-    "ALTA TECNOLOGIA",
-    "ALTA COMPLEXIDADE",
-    "BUCOMAXILOFACIAL",
-    "COI 1",
-    "COI 2",
-    "COI 3",
-    "CLÍNICA INFANTIL",
-    "DIAGNÓSTICO BUCAL",
-    "DENTÍSTICA",
-    "ESTOMATOLOGIA",
-    "ESTÉTICA BRANCA E VERMELHA",
-    "ENDODONTIA",
-    "GERIATRIA",
-    "ODONTOPEDIATRIA",
-    "ODONTO HOSPITALAR",
-    "ORTODONTIA",
-    "PACIENTES ESPECIAIS",
-    "PERIODONTIA",
-    "REABILITAÇÃO",
-    "RADIOLOGIA",
-  ];
-
-  const periodos = [
-    { label: 'Todos os Períodos', value: '' },
-    { label: 'Matutino', value: 'Matutino' },
-    { label: 'Vespertino', value: 'Vespertino' },
-    { label: 'Noturno', value: 'Noturno' },
-  ];
-
+  // --- Render ---
   return (
-    <div className="min-h-screen w-full bg-gray-100 p-4">
-      <ToastContainer />
-      <div className="min-h-screen w-full bg-white shadow-2xl rounded-none flex flex-col">
-        <header className="w-full bg-indigo-600 text-white p-6 flex flex-col md:flex-row items-center justify-between">
-          <h1 className="text-3xl font-extrabold text-center md:text-left">
-            Sistema de Verificação - Check-List
-          </h1>
-        </header>
-        <main className="flex-1 overflow-y-auto p-4">
-          <div className="flex flex-col lg:flex-row items-center lg:items-start mb-8 space-y-4 lg:space-y-0 lg:space-x-4">
-            <div className="flex-1 w-full">
-              <label className="block text-gray-700 mb-2 font-semibold">Selecione uma Data:</label>
-              <DatePicker
-                selected={selectedDate}
-                onChange={(date: Date) => setSelectedDate(date)}
-                dateFormat="dd/MM/yyyy"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
-                placeholderText="Clique para selecionar uma data"
-              />
+    <>
+      <ToastContainer {...toastOptions} />
+      <div className="flex flex-col lg:flex-row lg:items-start gap-8">
+        <aside className="hidden lg:block w-80 flex-shrink-0 sticky top-6">
+          <FilterPanel />
+        </aside>
+
+        {isFilterModalOpen && (
+          <div className="fixed inset-0 bg-black/50 z-50 flex justify-center items-center lg:hidden" onClick={() => setIsFilterModalOpen(false)}>
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm m-4 p-6" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+              <FilterPanel />
             </div>
-            <div className="flex-1 w-full">
-              <label className="block text-gray-700 mb-2 font-semibold">Filtrar por Categoria:</label>
-              <select
-                value={categoriaFilter}
-                onChange={(e) => setCategoriaFilter(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
-              >
-                <option value="">Todas as Categorias</option>
-                {categorias.map((categoria) => (
-                  <option key={categoria} value={categoria}>
-                    {categoria}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex-1 w-full">
-              <label className="block text-gray-700 mb-2 font-semibold">Filtrar por Período:</label>
-              <select
-                value={periodoFilter}
-                onChange={(e) => setPeriodoFilter(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
-              >
-                {periodos.map((periodo) => (
-                  <option key={periodo.value || 'todos'} value={periodo.value}>
-                    {periodo.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {selectedDate && (
-              <div className="flex-1 w-full">
-                <div className="bg-blue-50 p-6 rounded-lg shadow-lg w-full">
-                  <h2 className="text-2xl font-semibold text-blue-700 mb-4">Resumo</h2>
-                  <div className="flex flex-wrap">
-                    <div className="w-full sm:w-1/3 p-2">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
-                        <div>
-                          <span className="text-4xl font-bold text-blue-600">{totalReservas}</span>
-                          <p className="text-gray-700">Total Reservas</p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="w-full sm:w-1/3 p-2">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
-                        <div>
-                          <span className="text-4xl font-bold text-green-600">{totalCheckSim}</span>
-                          <p className="text-gray-700">Check-List Atualizado</p>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="w-full sm:w-1/3 p-2">
-                      <div className="bg-white p-4 rounded-lg shadow flex items-center justify-center h-full">
-                        <div>
-                          <span className="text-4xl font-bold text-red-600">{totalCheckNao}</span>
-                          <p className="text-gray-700">Checklist Pendentes</p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
-          {selectedDate && (
-            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
-              <div className="mb-6">
-                <input
-                  type="text"
-                  placeholder="Pesquisar por Aluno, Paciente ou Categoria"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200"
-                />
-              </div>
-              <div className="mb-6 overflow-x-auto">
-                <h2 className="text-2xl font-semibold text-gray-800 mb-4">
-                  Reservas para {formatDate(selectedDate.toISOString().split('T')[0])}
-                </h2>
-                {filteredAndSearchedReservations.length === 0 ? (
-                  <p className="text-gray-600">Nenhuma reserva encontrada para esta data.</p>
-                ) : (
-                  <div className="w-full overflow-x-auto">
-                    <table className="min-w-full bg-white border rounded-lg shadow">
-                      <thead>
-                        <tr className="bg-gray-50">
-                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
-                            Selecionar
-                          </th>
-                          <th
-                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
-                            onClick={() => requestSort('alunoNome')}
-                          >
-                            <div className="flex items-center">
-                              Nome do Aluno
-                              {sortConfig?.key === 'alunoNome' &&
-                                (sortConfig.direction === 'ascending' ? (
-                                  <FaSortUp className="ml-1" />
-                                ) : (
-                                  <FaSortDown className="ml-1" />
-                                ))}
-                            </div>
-                          </th>
-                          <th
-                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
-                            onClick={() => requestSort('pacienteNome')}
-                          >
-                            <div className="flex items-center">
-                              Nome do Paciente
-                              {sortConfig?.key === 'pacienteNome' &&
-                                (sortConfig.direction === 'ascending' ? (
-                                  <FaSortUp className="ml-1" />
-                                ) : (
-                                  <FaSortDown className="ml-1" />
-                                ))}
-                            </div>
-                          </th>
-                          <th
-                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
-                            onClick={() => requestSort('category')}
-                          >
-                            <div className="flex items-center">
-                              Categoria
-                              {sortConfig?.key === 'category' &&
-                                (sortConfig.direction === 'ascending' ? (
-                                  <FaSortUp className="ml-1" />
-                                ) : (
-                                  <FaSortDown className="ml-1" />
-                                ))}
-                            </div>
-                          </th>
-                          <th
-                            className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase cursor-pointer select-none"
-                            onClick={() => requestSort('periodo')}
-                          >
-                            <div className="flex items-center">
-                              Período
-                              {sortConfig?.key === 'periodo' &&
-                                (sortConfig.direction === 'ascending' ? (
-                                  <FaSortUp className="ml-1" />
-                                ) : (
-                                  <FaSortDown className="ml-1" />
-                                ))}
-                            </div>
-                          </th>
-                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
-                            Horário
-                          </th>
-                          <th className="px-4 py-3 border-b text-left text-sm font-semibold text-gray-700 uppercase">
-                            Presença
-                          </th>
-                          <th className="px-4 py-3 border-b text-center text-sm font-semibold text-gray-700 uppercase">
-                            Check
-                          </th>
+        )}
+
+        <div className="flex-1 min-w-0">
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight">Controle de Presenças</h1>
+              <p className="mt-2 text-base sm:text-lg text-slate-600">Gerencie, confirme e analise as presenças dos alunos.</p>
+            </div>
+            <button onClick={() => setIsFilterModalOpen(true)} className="lg:hidden p-2 rounded-lg bg-white border border-slate-200 shadow-sm flex items-center gap-2">
+              <FiFilter size={20} />
+              <span className="font-semibold">Filtros</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">
+            <StatCard icon={<FiUsers />} title="Total de Reservas" value={stats.total} color="blue" />
+            <StatCard icon={<FiCheckSquare />} title="Confirmados" value={stats.completed} color="emerald" />
+            <StatCard icon={<FiAlertCircle />} title="Pendentes" value={stats.pending} color="amber" />
+          </div>
+
+          <form onSubmit={handleSubmit(handleFormSubmit)}>
+            <div className="bg-white rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[1024px]">
+                  <thead className="bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="px-4 py-3 text-left w-12"><input type="checkbox" onChange={handleSelectAll} checked={isAllSelected} className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" /></th>
+                      <TableHeader title="Aluno" sortKey="alunoNome" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Paciente" sortKey="pacienteNome" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Categoria" sortKey="category" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Período" sortKey="periodo" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Horário" sortKey="horarioSolicitado" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Presença" sortKey="presenceStatus" sortConfig={sortConfig} onSort={handleSort} />
+                      <TableHeader title="Status" sortKey="check" sortConfig={sortConfig} onSort={handleSort} />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {isLoading ? (
+                      Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
+                    ) : paginatedData.length > 0 ? (
+                      paginatedData.map((item) => (
+                        <tr key={item.id} className="hover:bg-slate-50 transition-colors duration-200">
+                          <td className="px-4 py-3"><input type="checkbox" {...register(item.id)} className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" /></td>
+                          <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">{item.alunoNome}</td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{item.pacienteNome}</td>
+                          <td className="px-4 py-3 whitespace-nowrap"><span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">{item.category}</span></td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{item.periodo}</td>
+                          <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{item.horarioSolicitado}</td>
+                          <td className="px-4 py-3 whitespace-nowrap"><span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${getStatusStyle(item.presenceStatus)}`}>{item.presenceStatus || 'N/A'}</span></td>
+                          <td className="px-4 py-3 whitespace-nowrap"><span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${item.check === 'SIM' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{item.check === 'SIM' ? 'Confirmado' : 'Pendente'}</span></td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {currentPageData.map((reservation) => (
-                          <tr
-                            key={reservation.id}
-                            className="hover:bg-gray-100 transition duration-200"
-                          >
-                            <td className="px-4 py-3 border-b">
-                              <input
-                                type="checkbox"
-                                {...register(reservation.id)}
-                                defaultChecked={reservation.check === 'SIM'}
-                                className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded transition duration-200"
-                              />
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.alunoNome}
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.pacienteNome}
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.category}
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.periodo}
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.horarioSolicitado}
-                            </td>
-                            <td className="px-4 py-3 border-b">
-                              {reservation.presenceStatus || 'Não Informado'}
-                            </td>
-                            <td className="px-4 py-3 border-b text-center">
-                              {reservation.check === 'SIM' ? (
-                                <span className="text-green-500 font-semibold">SIM</span>
-                              ) : (
-                                <span className="text-red-500 font-semibold">NÃO</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={8} className="py-16">
+                          <EmptyState message={!selectedDate ? "Por favor, selecione uma data para começar." : "Nenhuma reserva encontrada para os filtros aplicados."} />
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
               </div>
-              {pageCount > 1 && (
-                <div className="flex justify-center mb-6">
+              <div className="flex flex-wrap justify-between items-center px-4 py-3 border-t border-slate-200 gap-4">
+                {pageCount > 1 ? (
                   <ReactPaginate
-                    previousLabel={'Anterior'}
-                    nextLabel={'Próximo'}
-                    breakLabel={'...'}
                     pageCount={pageCount}
-                    marginPagesDisplayed={2}
-                    pageRangeDisplayed={3}
-                    onPageChange={handlePageClick}
-                    containerClassName={'flex space-x-2 justify-center'}
-                    pageClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
-                    activeClassName={'bg-indigo-600 text-white'}
-                    previousClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
-                    nextClassName={'px-3 py-1 border rounded-lg hover:bg-indigo-100 transition duration-200'}
-                    breakClassName={'px-3 py-1'}
+                    onPageChange={(page: { selected: number }) => setCurrentPage(page.selected)}
+                    forcePage={currentPage}
+                    containerClassName="flex items-center gap-1"
+                    pageClassName="w-8 h-8 flex items-center justify-center rounded-md hover:bg-slate-100 text-sm font-medium text-slate-600 transition-colors"
+                    activeClassName="bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                    previousLabel={<span className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-slate-100">&lt;</span>}
+                    nextLabel={<span className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-slate-100">&gt;</span>}
+                    breakLabel={<span className="px-2">...</span>}
+                    disabledClassName="opacity-50 cursor-not-allowed"
                   />
+                ) : <div />}
+                <div className="flex gap-3 w-full sm:w-auto">
+                  <button type="button" onClick={generatePDFReport} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-700 transition-all duration-200 shadow-sm"><FiFileText /> Exportar PDF</button>
+                  {/* NOVO: Botão para limpar seleção */}
+                  <button type="button" onClick={handleClearSelection} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-xl hover:bg-amber-600 text-sm font-semibold transition-all duration-200 shadow-sm"><FiX /> Limpar Seleção</button>
+                  <button type="submit" disabled={isSubmitting} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold transition-all duration-200 shadow-sm shadow-emerald-200"><FiCheckSquare /> {isSubmitting ? 'Salvando...' : 'Confirmar Presença'}</button>
                 </div>
-              )}
-              {filteredReservations.length > 0 && (
-                <div className="flex flex-col sm:flex-row justify-end space-y-4 sm:space-y-0 sm:space-x-4 mt-4">
-                  <button
-                    type="submit"
-                    disabled={isGenerating}
-                    className={`flex items-center justify-center px-6 py-3 bg-indigo-600 text-white rounded-lg shadow hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition duration-200 ${
-                      isGenerating ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {isGenerating ? 'Atualizando...' : 'Atualizar Check-List'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => generateReport()}
-                    className="flex items-center justify-center px-6 py-3 bg-green-500 text-white rounded-lg shadow hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-400 transition duration-200"
-                  >
-                    <FaFilePdf className="mr-2" /> Gerar Relatório PDF
-                  </button>
-                </div>
-              )}
-              {filteredReservations.length > 0 && (
-                <div className="mt-12 w-full">
-                  <h2 className="text-2xl font-semibold text-gray-800 mb-6">
-                    Distribuição de Presença
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                    <div className="w-full flex justify-center">
-                      <div className="w-full max-w-lg h-80">
-                        <Pie
-                          data={{
-                            labels: Object.keys(
-                              filteredReservations.reduce((acc, curr) => {
-                                const status = curr.presenceStatus || 'Não Informado';
-                                acc[status] = (acc[status] || 0) + 1;
-                                return acc;
-                              }, {} as Record<string, number>)
-                            ),
-                            datasets: [
-                              {
-                                data: Object.values(
-                                  filteredReservations.reduce((acc, curr) => {
-                                    const status = curr.presenceStatus || 'Não Informado';
-                                    acc[status] = (acc[status] || 0) + 1;
-                                    return acc;
-                                  }, {} as Record<string, number>)
-                                ),
-                                backgroundColor: [
-                                  '#4CAF50',
-                                  '#F44336',
-                                  '#FFC107',
-                                  '#2196F3',
-                                  '#9C27B0',
-                                ],
-                                hoverBackgroundColor: [
-                                  '#66BB6A',
-                                  '#E57373',
-                                  '#FFB300',
-                                  '#42A5F5',
-                                  '#BA68C8',
-                                ],
-                              },
-                            ],
-                          }}
-                          options={{
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                              legend: {
-                                position: 'bottom',
-                              },
-                              title: {
-                                display: true,
-                                text: 'Status de Presença',
-                              },
-                            },
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <div className="w-full flex justify-center">
-                      <div className="w-full max-w-lg h-80">
-                        <Bar
-                          data={categoryChartDataInterface}
-                          options={{
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            plugins: {
-                              legend: {
-                                display: false,
-                              },
-                              title: {
-                                display: true,
-                                text: 'Distribuição de Categorias',
-                              },
-                            },
-                            scales: {
-                              y: {
-                                beginAtZero: true,
-                                ticks: {
-                                  precision: 0,
-                                },
-                              },
-                            },
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </form>
-          )}
-        </main>
+              </div>
+            </div>
+          </form>
+
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 mt-8">
+            <div className="lg:col-span-2 bg-white p-6 rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-200">
+              <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center"><FiPieChart className="mr-2 text-slate-500" />Status de Confirmação</h3>
+              <div className="h-64 flex items-center justify-center">{filteredReservations.length > 0 ? <Pie data={chartData.pie} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }} /> : <EmptyState message="Sem dados para o gráfico" />}</div>
+            </div>
+            <div className="lg:col-span-3 bg-white p-6 rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-200">
+              <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center"><FiBarChart2 className="mr-2 text-slate-500" />Reservas por Categoria</h3>
+              <div className="h-64 flex items-center justify-center">{filteredReservations.length > 0 ? <Bar data={chartData.bar} options={{ responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } }, plugins: { legend: { display: false } } } as ChartOptions<'bar'>} /> : <EmptyState message="Sem dados para o gráfico" />}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+};
+
+// --- Sub-components ---
+interface StatCardProps { icon: React.ReactNode; title: string; value: number | string; color: 'blue' | 'emerald' | 'amber'; }
+const StatCard: React.FC<StatCardProps> = ({ icon, title, value, color }) => {
+  const colorClasses = { blue: 'text-blue-600 bg-blue-100', emerald: 'text-emerald-600 bg-emerald-100', amber: 'text-amber-600 bg-amber-100' };
+  return (
+    <div className="bg-white p-5 rounded-2xl shadow-lg shadow-slate-200/50 border border-slate-200 flex items-center gap-5">
+      <div className={`p-3 rounded-full ${colorClasses[color]}`}>{React.cloneElement(icon as React.ReactElement, { size: 24 })}</div>
+      <div>
+        <h3 className="text-slate-500 text-sm font-medium">{title}</h3>
+        <p className="text-3xl font-bold text-slate-900">{value}</p>
       </div>
     </div>
   );
 };
+
+interface TableHeaderProps { title: string; sortKey: keyof Vinculo; sortConfig: SortConfig; onSort: (key: keyof Vinculo) => void; }
+const TableHeader: React.FC<TableHeaderProps> = ({ title, sortKey, sortConfig, onSort }) => (
+  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100" onClick={() => onSort(sortKey)}>
+    <div className="flex items-center gap-2">{title}{sortConfig?.key === sortKey ? (sortConfig.direction === 'ascending' ? <FiChevronUp className="text-emerald-600" /> : <FiChevronDown className="text-emerald-600" />) : <FiChevronDown className="text-slate-300" />}</div>
+  </th>
+);
+
+const SkeletonRow = () => (
+  <tr className="animate-pulse">
+    <td className="px-4 py-3"><div className="h-5 w-5 bg-slate-200 rounded"></div></td>
+    <td className="px-4 py-3"><div className="h-4 bg-slate-200 rounded w-3/4"></div></td>
+    <td className="px-4 py-3"><div className="h-4 bg-slate-200 rounded w-3/4"></div></td>
+    <td className="px-4 py-3"><div className="h-4 bg-slate-200 rounded w-1/2"></div></td>
+    <td className="px-4 py-3"><div className="h-4 bg-slate-200 rounded w-1/2"></div></td>
+    <td className="px-4 py-3"><div className="h-4 bg-slate-200 rounded w-1/4"></div></td>
+    <td className="px-4 py-3"><div className="h-6 bg-slate-200 rounded-full w-20"></div></td>
+    <td className="px-4 py-3"><div className="h-6 bg-slate-200 rounded-full w-24"></div></td>
+  </tr>
+);
+
+const EmptyState = ({ message }: { message: string }) => (
+  <div className="flex flex-col items-center justify-center text-center text-slate-500 p-8">
+    <FiInfo size={32} className="mb-3 text-slate-400" />
+    <p className="font-medium">{message}</p>
+  </div>
+);
 
 export default CheckPage;

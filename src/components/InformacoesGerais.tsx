@@ -39,8 +39,8 @@ interface InformacoesGeraisProps {
   // Contato
   telResidencial: string;
   setTelResidencial: (value: string) => void;
-  celular: string; // Adicionado
-  setCelular: (value: string) => void; // Adicionado
+  celular: string; 
+  setCelular: (value: string) => void; 
 
   // Acompanhante
   hasCompanion: boolean;
@@ -89,8 +89,8 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
   // Contato
   telResidencial,
   setTelResidencial,
-  celular, // Adicionado
-  setCelular, // Adicionado
+  celular,
+  setCelular,
 
   // Acompanhante
   hasCompanion,
@@ -230,7 +230,7 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
             <InputMask
               mask="999.999.999-99"
               value={cpf}
-              onChange={(e) => setCpf(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCpf(e.target.value)}
             >
               {(inputProps: any) => (
                 <input
@@ -349,7 +349,7 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
             <InputMask
               mask="(99) 99999-9999"
               value={telResidencial}
-              onChange={(e) => setTelResidencial(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTelResidencial(e.target.value)}
             >
               {(inputProps: any) => (
                 <input
@@ -371,7 +371,7 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
             <InputMask
               mask="(99) 99999-9999"
               value={celular}
-              onChange={(e) => setCelular(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCelular(e.target.value)}
             >
               {(inputProps: any) => (
                 <input
@@ -424,7 +424,7 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
                 <InputMask
                   mask="999.999.999-99"
                   value={companionCPF}
-                  onChange={(e) => setCompanionCPF(e.target.value)}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanionCPF(e.target.value)}
                 >
                   {(inputProps: any) => (
                     <input
@@ -462,8 +462,8 @@ const InformacoesGerais: React.FC<InformacoesGeraisProps> = ({
         <h3 className="text-xl font-semibold text-gray-600 mb-4">Observação</h3>
         <textarea
           id="observacao"
-          value={observacoes} // Corrigido
-          onChange={(e) => setObservacoes(e.target.value)} // Corrigido
+          value={observacoes} 
+          onChange={(e) => setObservacoes(e.target.value)} 
           className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500"
           rows={4}
           placeholder="Insira observações adicionais sobre o paciente..."

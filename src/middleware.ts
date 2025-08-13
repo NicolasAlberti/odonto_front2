@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
 
+// ESTA CHAVE DEVE SER IDÊNTICA À DO BACKEND
 const SECRET_KEY = new TextEncoder().encode('your_very_secure_and_long_secret_key_here_1234567890');
 
 export async function middleware(req: NextRequest) {

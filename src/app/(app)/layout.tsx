@@ -1,28 +1,30 @@
+import type { Metadata } from 'next';
 import './globals.css';
-import Sidebar from '../../components/Sidebar';
-import Header from '../../components/Header';
-import { SidebarProvider } from '../../components/SidebarContext';
-import SidebarMarginWrapper from '../../components/SidebarMarginWrapper'; // importe o wrapper
+import { SidebarProvider } from '@/components/SidebarContext';
+import ClientLayout from '@/components/ClientLayout';
 
-export const metadata = {
-  title: 'Odontologia',
-  description: 'Visualize and update Google Sheets data',
+export const metadata: Metadata = {
+  title: 'OdontoSys USF',
+  description: 'Sistema de Gerenciamento Clínico Odontológico',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode; }) {
-  return (
-    <html lang="en">
-      <body>
-        <SidebarProvider>
-          <Header />
-          <div className="flex min-h-screen">
-            <Sidebar />
-            <SidebarMarginWrapper>
-              {children}
-            </SidebarMarginWrapper>
-          </div>
-        </SidebarProvider>
-      </body>
-    </html>
-  );
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="pt-BR" className="h-full">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+      </head>
+      <body className="h-full overflow-hidden"> {/* Impede o scroll no body */}
+        <SidebarProvider>
+          <ClientLayout>{children}</ClientLayout>
+        </SidebarProvider>
+      </body>
+    </html>
+  );
 }

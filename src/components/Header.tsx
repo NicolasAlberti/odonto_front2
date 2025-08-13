@@ -1,18 +1,68 @@
+/*
+ * =================================================================
+ * src/components/Header.tsx (Arquivo Corrigido)
+ * =================================================================
+ * Principais alterações:
+ * 1.  Remoção de Importação Desnecessária: O tipo `SidebarContextType` foi removido da importação, pois não é diretamente utilizado e causava um erro de compilação.
+ * 2.  Verificação de Pathname: Mantida a verificação para garantir que `pathname` não seja nulo.
+ * 3.  Tipagem de Breadcrumbs: Mantida a tipagem explícita para o estado `breadcrumbs`.
+ */
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { BellIcon, ArrowRightOnRectangleIcon } from "@heroicons/react/24/outline";
+import React, { useEffect, useState, useContext } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { ArrowRightOnRectangleIcon, ChevronRightIcon, Bars3Icon } from "@heroicons/react/24/outline";
 import { motion } from "framer-motion";
+import Link from "next/link";
+import { SidebarContext } from "./SidebarContext"; 
+
+// --- Type Definitions ---
+interface Breadcrumb {
+  href: string;
+  label: string;
+}
+
+const breadcrumbNameMap: { [key: string]: string } = {
+  'cadastro': 'Cadastro',
+  'listagem': 'Listagem',
+  'espera': 'Lista de Espera',
+  'check': 'Check-list',
+  'calendar': 'Calendário',
+  'relatorio': 'Relatório',
+};
 
 const Header = () => {
   const router = useRouter();
+  const pathname = usePathname();
+  
+  // Explicitly type the context value
+  const context = useContext(SidebarContext);
+  if (!context) {
+    throw new Error("Header must be used within a SidebarProvider");
+  }
+  const { setIsMobileMenuOpen, collapsed } = context;
+
   const [username, setUsername] = useState("Usuário");
+  const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([]);
+
+  useEffect(() => {
+    // Garante que pathname é uma string antes de usar .split()
+    const pathSegments = pathname ? pathname.split('/').filter(segment => segment) : [];
+    
+    const crumbs = pathSegments.map((segment, index) => {
+      const href = '/' + pathSegments.slice(0, index + 1).join('/');
+      return {
+        href,
+        label: breadcrumbNameMap[segment] || segment.charAt(0).toUpperCase() + segment.slice(1),
+      };
+    });
+    setBreadcrumbs([{ href: '/', label: 'Início' }, ...crumbs]);
+  }, [pathname]);
 
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const response = await fetch("http://10.95.40.75:8000/usuarios/me", {
+        const response = await fetch("http://10.95.40.216:8000/usuarios/me", {
           credentials: "include",
         });
         if (response.ok) {
@@ -20,7 +70,7 @@ const Header = () => {
           setUsername(data.username || "Usuário");
         }
       } catch (error) {
-        console.error("Erro ao obter usuário:", error);
+        console.error("Erro ao buscar dados do usuário:", error);
       }
     };
     fetchUser();
@@ -28,61 +78,83 @@ const Header = () => {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("http://10.95.40.75:8000/logout", {
+      const response = await fetch("http://10.95.40.216:8000/logout", {
         method: "POST",
         credentials: "include",
       });
       if (response.ok) {
         router.push("/login");
-      } else {
-        const data = await response.json().catch(() => null);
-        const msg = data?.detail || "Falha ao deslogar";
-        alert(msg);
       }
     } catch (error) {
-      console.error("Erro ao deslogar:", error);
-      alert("Erro ao deslogar");
+      console.error("Erro durante o logout:", error);
     }
   };
 
-  return (
-    <motion.header
-      initial={{ y: -50, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      className="fixed top-0 left-0 w-full h-16 bg-gradient-to-r from-blue-800 to-blue-600 backdrop-blur-md shadow-lg flex items-center justify-between px-8 z-50"
-    >
-      <motion.div
-        className="text-2xl font-extrabold text-white bg-clip-text bg-gradient-to-r from-teal-300 to-blue-300"
-        whileHover={{ scale: 1.05 }}
-      >
-        Universidade São Francisco
-      </motion.div>
+  const headerStyle: React.CSSProperties = {
+    left: collapsed ? '5rem' : '16rem',
+    width: collapsed ? 'calc(100% - 5rem)' : 'calc(100% - 16rem)',
+    transition: 'left 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+  };
 
-      <div className="flex items-center space-x-6">
-        <motion.span
-          className="text-white font-medium"
-          whileHover={{ scale: 1.05 }}
+  return (
+    <header
+      className="fixed top-0 z-30 flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-4 backdrop-blur-xl sm:px-6"
+      style={headerStyle}
+    >
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => setIsMobileMenuOpen(true)}
+          className="p-2 rounded-full text-slate-500 hover:bg-slate-100 md:hidden"
+          aria-label="Open sidebar"
         >
-          {username}
-        </motion.span>
-        <motion.img
-          src="/icon.png"
-          alt="Profile"
-          className="h-10 w-10 rounded-full border-2 border-white shadow-md"
-          whileHover={{ scale: 1.1 }}
-        />
-        <motion.div whileHover={{ scale: 1.1 }}>
-          <BellIcon className="h-6 w-6 text-white hover:text-gray-300 cursor-pointer transition-colors duration-200" />
-        </motion.div>
-        <motion.div whileHover={{ scale: 1.1 }}>
-          <ArrowRightOnRectangleIcon
-            onClick={handleLogout}
-            className="h-6 w-6 text-white hover:text-gray-300 cursor-pointer transition-colors duration-200"
-          />
-        </motion.div>
+          <Bars3Icon className="h-6 w-6" />
+        </button>
+        <div className="flex-1 min-w-0 hidden md:block">
+          <nav aria-label="Breadcrumb">
+            <ol className="flex items-center text-sm font-medium text-slate-500 overflow-hidden whitespace-nowrap">
+              {breadcrumbs.map((crumb, index) => (
+                <li key={crumb.href} className="flex items-center min-w-0">
+                  <Link
+                    href={crumb.href}
+                    className={`truncate transition-colors hover:text-slate-900 ${index === breadcrumbs.length - 1 ? 'text-slate-800' : ''}`}
+                  >
+                    {crumb.label}
+                  </Link>
+                  {index < breadcrumbs.length - 1 && (
+                    <ChevronRightIcon className="mx-1 h-4 w-4 flex-shrink-0 text-slate-400" />
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </div>
       </div>
-    </motion.header>
+      <div className="flex flex-shrink-0 items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-3">
+          <div className="text-right hidden sm:block">
+            <p className="truncate text-sm font-medium text-slate-700">{username}</p>
+            <p className="text-xs text-slate-500">Online</p>
+          </div>
+          <img
+            src="/icon.png"
+            alt="Avatar do Usuário"
+            className="h-9 w-9 rounded-full border-2 border-slate-200"
+            onError={(e) => { (e.currentTarget as HTMLImageElement).src = 'https://placehold.co/36x36/e2e8f0/64748b?text=U'; }}
+          />
+        </div>
+        <div className="h-6 w-px bg-slate-200 hidden sm:block" />
+        <motion.button
+          onClick={handleLogout}
+          className="p-2 rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-red-500"
+          whileHover={{ scale: 1.1 }}
+          whileTap={{ scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 15 }}
+          title="Sair"
+        >
+          <ArrowRightOnRectangleIcon className="h-6 w-6" />
+        </motion.button>
+      </div>
+    </header>
   );
 };
 

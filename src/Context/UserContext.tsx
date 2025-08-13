@@ -29,7 +29,7 @@ export const UserProvider = ({ children }: { children: ReactNode }) => {
       try {
         // Ajuste a URL para seu backend:
         // Ex: "http://10.95.40.22:8000/usuarios/me"
-        const response = await fetch("http://10.95.40.75:8000/usuarios/me", {
+        const response = await fetch("http://10.95.42.72:8000/usuarios/me", {
           method: "GET",
           credentials: "include",
         });

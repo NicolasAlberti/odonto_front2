@@ -1,6 +1,7 @@
 // src/app/espera/page.tsx
 "use client";
 
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
 import React, { useEffect, useState, Fragment, useCallback } from "react";
 import axios, { AxiosInstance } from "axios";
 import { AnimatePresence, motion } from "framer-motion";
@@ -9,8 +10,6 @@ import {
   Smartphone, Home, AlertCircle, Loader, Users, Trash2, Menu
 } from "lucide-react";
 import debounce from "lodash.debounce";
-
-const API_BASE_URL = "http://10.95.40.183:8000";
 
 const api: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,

@@ -28,7 +28,7 @@ const menuItems = [
 
 const Sidebar = () => {
   const pathname = usePathname();
-  const { collapsed, setCollapsed, isMobileMenuOpen } = useSidebar();
+  const { collapsed, setCollapsed, isMobileMenuOpen, setIsMobileMenuOpen } = useSidebar();
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
@@ -40,64 +40,74 @@ const Sidebar = () => {
   }, [pathname]);
 
   return (
-    <motion.aside
-      className={`fixed top-0 left-0 h-full bg-white border-r border-slate-200 z-40 flex flex-col transition-transform duration-300 ease-in-out md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}
-      animate={{ width: collapsed ? '5rem' : '16rem' }}
-      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-    >
-      {/* Logo */}
-      <div className="h-16 flex-shrink-0 flex items-center px-6 border-b border-slate-200">
-        <div className="h-9 w-9 bg-slate-900 rounded-lg flex items-center justify-center flex-shrink-0">
-          <span className="text-white font-bold text-lg">USF</span>
-        </div>
-        <AnimatePresence>
-          {!collapsed && (
-            <motion.span 
-              initial={{ opacity: 0, x: -10 }} 
-              animate={{ opacity: 1, x: 0 }} 
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.2 }}
-              className="ml-3 text-lg font-semibold text-slate-800 whitespace-nowrap"
-            >
-              OdontoSys
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </div>
-
-      <nav className="flex-grow px-3 py-4 overflow-y-auto">
-        <div className="relative">
-          {menuItems.map((item, index) => (
-            <SidebarItem
-              key={index}
-              item={item}
-              isActive={activeIndex === index}
-              isCollapsed={collapsed}
-            />
-          ))}
-        </div>
-      </nav>
-
-      {/* Botão de recolher/expandir (apenas para desktop) */}
-      <div className="px-3 py-4 border-t border-slate-200 flex-shrink-0 hidden md:block">
+    <>
+      {isMobileMenuOpen && (
         <button
-          onClick={() => setCollapsed(!collapsed)}
-          className="w-full flex items-center p-3 hover:bg-slate-100 rounded-lg transition-colors duration-200"
-          aria-label="Toggle Sidebar"
-        >
-          <div className="flex-grow flex items-center">
-            {collapsed ? (
-              <ChevronRightIcon className="w-5 h-5 text-slate-500 mx-auto" />
-            ) : (
-              <>
-                <ChevronLeftIcon className="w-5 h-5 text-slate-500" />
-                <span className="ml-4 text-sm font-medium text-slate-600">Recolher</span>
-              </>
-            )}
+          type="button"
+          aria-label="Fechar menu de navegação"
+          onClick={() => setIsMobileMenuOpen(false)}
+          className="fixed inset-0 z-[35] bg-slate-900/30 md:hidden"
+        />
+      )}
+      <aside
+        id="app-sidebar"
+        className={`fixed left-0 top-0 z-40 flex h-full w-64 flex-col border-r border-slate-200 bg-white transition-[width,transform] duration-300 ease-in-out md:visible md:w-[var(--sidebar-width)] md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+      >
+        {/* Logo */}
+        <div className="h-16 flex-shrink-0 flex items-center px-6 border-b border-slate-200">
+          <div className="h-9 w-9 bg-slate-900 rounded-lg flex items-center justify-center flex-shrink-0">
+            <span className="text-white font-bold text-lg">USF</span>
           </div>
-        </button>
-      </div>
-    </motion.aside>
+          <AnimatePresence>
+            {(!collapsed || isMobileMenuOpen) && (
+              <motion.span
+                initial={{ opacity: 0, x: -10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.2 }}
+                className="ml-3 text-lg font-semibold text-slate-800 whitespace-nowrap"
+              >
+                OdontoSys
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <nav className="flex-grow px-3 py-4 overflow-y-auto">
+          <div className="relative">
+            {menuItems.map((item, index) => (
+              <SidebarItem
+                key={index}
+                item={item}
+                isActive={activeIndex === index}
+                isCollapsed={collapsed && !isMobileMenuOpen}
+                onNavigate={() => setIsMobileMenuOpen(false)}
+              />
+            ))}
+          </div>
+        </nav>
+
+        {/* Botão de recolher/expandir (apenas para desktop) */}
+        <div className="hidden shrink-0 border-t border-slate-200 px-3 py-4 md:block">
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            className="w-full flex items-center p-3 hover:bg-slate-100 rounded-lg transition-colors duration-200"
+            aria-label="Toggle Sidebar"
+          >
+            <div className="flex-grow flex items-center">
+              {collapsed ? (
+                <ChevronRightIcon className="w-5 h-5 text-slate-500 mx-auto" />
+              ) : (
+                <>
+                  <ChevronLeftIcon className="w-5 h-5 text-slate-500" />
+                  <span className="ml-4 text-sm font-medium text-slate-600">Recolher</span>
+                </>
+              )}
+            </div>
+          </button>
+        </div>
+      </aside>
+    </>
   );
 };
 
@@ -110,14 +120,16 @@ interface SidebarItemProps {
   };
   isActive: boolean;
   isCollapsed: boolean;
+  onNavigate: () => void;
 }
 
-const SidebarItem: React.FC<SidebarItemProps> = ({ item, isActive, isCollapsed }) => {
+const SidebarItem: React.FC<SidebarItemProps> = ({ item, isActive, isCollapsed, onNavigate }) => {
   const Icon = item.icon;
 
   return (
     <Link href={item.href} passHref legacyBehavior>
       <motion.a
+        onClick={onNavigate}
         className={`group flex items-center my-1 p-3 rounded-lg cursor-pointer transition-colors duration-200 relative ${isCollapsed ? 'justify-center' : ''}`}
       >
         {isActive && (

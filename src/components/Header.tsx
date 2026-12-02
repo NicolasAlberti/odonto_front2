@@ -9,6 +9,7 @@
  */
 "use client";
 
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
 import React, { useEffect, useState, useContext } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowRightOnRectangleIcon, ChevronRightIcon, Bars3Icon } from "@heroicons/react/24/outline";
@@ -40,7 +41,7 @@ const Header = () => {
   if (!context) {
     throw new Error("Header must be used within a SidebarProvider");
   }
-  const { setIsMobileMenuOpen, collapsed } = context;
+  const { isMobileMenuOpen, setIsMobileMenuOpen } = context;
 
   const [username, setUsername] = useState("Usuário");
   const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([]);
@@ -62,7 +63,7 @@ const Header = () => {
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const response = await fetch("http://10.95.40.183:8000/usuarios/me", {
+        const response = await fetch(`${API_BASE_URL}/usuarios/me`, {
           credentials: "include",
         });
         if (response.ok) {
@@ -78,7 +79,7 @@ const Header = () => {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("http://10.95.40.183:8000/logout", {
+      const response = await fetch(`${API_BASE_URL}/logout`, {
         method: "POST",
         credentials: "include",
       });
@@ -90,22 +91,18 @@ const Header = () => {
     }
   };
 
-  const headerStyle: React.CSSProperties = {
-    left: collapsed ? '5rem' : '16rem',
-    width: collapsed ? 'calc(100% - 5rem)' : 'calc(100% - 16rem)',
-    transition: 'left 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-  };
-
   return (
     <header
-      className="fixed top-0 z-30 flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-4 backdrop-blur-xl sm:px-6"
-      style={headerStyle}
+      className="fixed left-[var(--sidebar-width)] right-0 top-0 z-30 flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white/80 px-4 backdrop-blur-xl transition-[left] duration-300 ease-in-out sm:px-6"
     >
       <div className="flex items-center gap-2">
         <button
-          onClick={() => setIsMobileMenuOpen(true)}
+          type="button"
+          onClick={() => setIsMobileMenuOpen(open => !open)}
           className="p-2 rounded-full text-slate-500 hover:bg-slate-100 md:hidden"
-          aria-label="Open sidebar"
+          aria-label="Menu de navegação"
+          aria-controls="app-sidebar"
+          aria-expanded={isMobileMenuOpen}
         >
           <Bars3Icon className="h-6 w-6" />
         </button>

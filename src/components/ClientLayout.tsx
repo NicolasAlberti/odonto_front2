@@ -15,7 +15,6 @@ import React, { useContext } from 'react';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import Footer from './Footer'; // <-- Importado
-import { motion } from 'framer-motion';
 import { SidebarContext } from './SidebarContext';
 
 const ClientLayout = ({ children }: { children: React.ReactNode }) => {
@@ -29,17 +28,13 @@ const ClientLayout = ({ children }: { children: React.ReactNode }) => {
   const { collapsed } = context;
 
   return (
-    <div className="flex h-full w-full bg-slate-50">
+    <div className={`flex h-full w-full bg-slate-50 [--sidebar-width:0rem] ${collapsed ? 'md:[--sidebar-width:5rem]' : 'md:[--sidebar-width:16rem]'}`}>
       <Sidebar />
       <Header />
       <Footer /> {/* <-- Renderizado aqui */}
 
       {/* Container principal ajustado com padding superior e inferior */}
-      <motion.div
-        className="flex flex-col flex-1 min-w-0 h-full pt-16 pb-14" // <-- Adicionado pb-14
-        animate={{ marginLeft: collapsed ? '5rem' : '16rem' }}
-        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-      >
+      <div className="ml-[var(--sidebar-width)] flex h-full min-w-0 flex-1 flex-col pb-14 pt-16 transition-[margin-left] duration-300 ease-in-out">
         {/* Área de scroll para o conteúdo principal */}
         <main className="flex-grow overflow-y-auto">
           <div className="p-4 sm:p-6 lg:p-8">
@@ -48,7 +43,7 @@ const ClientLayout = ({ children }: { children: React.ReactNode }) => {
         </main>
 
         {/* O footer foi movido para seu próprio componente fixo */}
-      </motion.div>
+      </div>
     </div>
   );
 };

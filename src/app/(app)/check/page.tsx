@@ -8,7 +8,8 @@
  */
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, ChangeEvent } from 'react';
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
+import React, { useState, useEffect, useMemo } from 'react';
 import axios, { AxiosInstance } from 'axios';
 import DatePicker, { registerLocale } from 'react-datepicker';
 import type { Locale } from 'date-fns';
@@ -43,7 +44,7 @@ const localDayRange = (startDate: Date, endDate: Date) => {
 
 // --- API Configuration ---
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.183:8000',
+  baseURL: API_BASE_URL,
   timeout: 8000,
   withCredentials: true,
 });
@@ -62,10 +63,19 @@ interface Vinculo {
   check?: 'SIM' | 'NAO';
 }
 
+type SortDirection = 'ascending' | 'descending';
+
 type SortConfig = {
   key: keyof Vinculo;
-  direction: 'ascending' | 'descending';
-} | null;
+  direction: SortDirection;
+};
+
+const DEFAULT_SORT: SortConfig = { key: 'alunoNome', direction: 'ascending' };
+
+const patientRegistrationNumber = (name: string) => {
+  const match = name?.match(/\(\s*(\d+)(?:\s*\/\s*\d{4})?\s*\)\s*$/);
+  return match ? Number(match[1]) : undefined;
+};
 
 type FormData = {
   [key: string]: boolean;
@@ -88,7 +98,8 @@ const CheckPage: React.FC = () => {
   const [periodoFilter, setPeriodoFilter] = useState<string>('');
 
   // Table state
-  const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'alunoNome', direction: 'ascending' });
+  const [sortConfig, setSortConfig] = useState<SortConfig>(DEFAULT_SORT);
+  const registrationSort = sortConfig.key === 'pacienteNome' ? sortConfig.direction : '';
   const [currentPage, setCurrentPage] = useState<number>(0);
   const itemsPerPage = 10;
 
@@ -146,17 +157,23 @@ const CheckPage: React.FC = () => {
   }, [filteredReservations, searchTerm]);
 
   const sortedReservations = useMemo(() => {
-    const sortableItems = [...searchedReservations];
-    if (sortConfig !== null) {
-      sortableItems.sort((a, b) => {
-        const aVal = a[sortConfig.key] || '';
-        const bVal = b[sortConfig.key] || '';
-        if (aVal < bVal) return sortConfig.direction === 'ascending' ? -1 : 1;
-        if (aVal > bVal) return sortConfig.direction === 'ascending' ? 1 : -1;
-        return 0;
-      });
-    }
-    return sortableItems;
+    const { key, direction } = sortConfig;
+    const multiplier = direction === 'ascending' ? 1 : -1;
+    return [...searchedReservations].sort((a, b) => {
+      if (key === 'pacienteNome') {
+        const aNumber = patientRegistrationNumber(a.pacienteNome);
+        const bNumber = patientRegistrationNumber(b.pacienteNome);
+        if (aNumber === undefined || bNumber === undefined) {
+          return Number(aNumber === undefined) - Number(bNumber === undefined);
+        }
+        return (aNumber - bNumber) * multiplier;
+      }
+      const aValue = a[key] || '';
+      const bValue = b[key] || '';
+      if (aValue < bValue) return -multiplier;
+      if (aValue > bValue) return multiplier;
+      return 0;
+    });
   }, [searchedReservations, sortConfig]);
 
   useEffect(() => {
@@ -164,12 +181,18 @@ const CheckPage: React.FC = () => {
   }, [categoriaFilter, periodoFilter, searchTerm, startDate, endDate]);
 
   // --- Event Handlers ---
+  const applySort = (sort: SortConfig) => {
+    setSortConfig(sort);
+    setCurrentPage(0);
+  };
+
   const handleSort = (key: keyof Vinculo) => {
-    let direction: 'ascending' | 'descending' = 'ascending';
-    if (sortConfig && sortConfig.key === key && sortConfig.direction === 'ascending') {
-      direction = 'descending';
-    }
-    setSortConfig({ key, direction });
+    const direction = sortConfig.key === key && sortConfig.direction === 'ascending' ? 'descending' : 'ascending';
+    applySort({ key, direction });
+  };
+
+  const handleRegistrationSort = (direction: SortDirection | '') => {
+    applySort(direction ? { key: 'pacienteNome', direction } : DEFAULT_SORT);
   };
 
   const handleFormSubmit = async (data: FormData) => {
@@ -202,6 +225,14 @@ const CheckPage: React.FC = () => {
         toast.info('Não há dados para gerar o relatório para o período selecionado.');
         return;
     }
+    const hasSelectedReservations = reservations.some(({ id }) => watchedIds[id]);
+    const reportReservations = hasSelectedReservations
+      ? sortedReservations.filter(({ id }) => watchedIds[id])
+      : sortedReservations;
+    if (reportReservations.length === 0) {
+      toast.info('Nenhuma reserva selecionada corresponde aos filtros aplicados.');
+      return;
+    }
     const doc = new jsPDF();
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(18);
@@ -216,7 +247,7 @@ const CheckPage: React.FC = () => {
 
     (doc as any).autoTable({
       head: [['Aluno', 'Paciente', 'Categoria', 'Período', 'Horário', 'Presença', 'Status']],
-      body: sortedReservations.map(r => [
+      body: reportReservations.map(r => [
         r.alunoNome, r.pacienteNome, r.category || '-', r.periodo || '-',
         r.horarioSolicitado || '-', r.presenceStatus || '-', r.check === 'SIM' ? 'Confirmado' : 'Pendente'
       ]),
@@ -265,14 +296,16 @@ const CheckPage: React.FC = () => {
   }, [stats, filteredReservations]);
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
-    paginatedData.forEach(item => setValue(item.id, e.target.checked, { shouldDirty: true }));
+    const checked = e.target.checked;
+    sortedReservations.forEach(({ id }) => setValue(id, checked, { shouldDirty: true }));
   };
   
   const handleClearSelection = () => {
     reset();
   };
 
-  const isAllSelected = paginatedData.length > 0 && paginatedData.every(item => watchedIds[item.id]);
+  const isAllSelected = sortedReservations.length > 0 && sortedReservations.every(({ id }) => watchedIds[id]);
+  const isPartiallySelected = !isAllSelected && sortedReservations.some(({ id }) => watchedIds[id]);
 
   // --- Helper Functions ---
   const getStatusStyle = (status?: string) => {
@@ -306,13 +339,15 @@ const CheckPage: React.FC = () => {
             setCategoriaFilter={setCategoriaFilter}
             periodoFilter={periodoFilter}
             setPeriodoFilter={setPeriodoFilter}
+            registrationSort={registrationSort}
+            onRegistrationSortChange={handleRegistrationSort}
             setIsFilterModalOpen={setIsFilterModalOpen}
           />
         </aside>
 
         {isFilterModalOpen && (
           <div className="fixed inset-0 bg-black/50 z-50 flex justify-center items-center lg:hidden" onClick={() => setIsFilterModalOpen(false)}>
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm m-4 p-6" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
+            <div className="m-4 max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
               <FilterPanel
                 startDate={startDate}
                 setStartDate={setStartDate}
@@ -324,6 +359,8 @@ const CheckPage: React.FC = () => {
                 setCategoriaFilter={setCategoriaFilter}
                 periodoFilter={periodoFilter}
                 setPeriodoFilter={setPeriodoFilter}
+                registrationSort={registrationSort}
+                onRegistrationSortChange={handleRegistrationSort}
                 setIsFilterModalOpen={setIsFilterModalOpen}
               />
             </div>
@@ -354,7 +391,17 @@ const CheckPage: React.FC = () => {
                 <table className="w-full text-sm min-w-[1024px]">
                   <thead className="bg-slate-50 border-b border-slate-200">
                     <tr>
-                      <th className="px-4 py-3 text-left w-12"><input type="checkbox" onChange={handleSelectAll} checked={isAllSelected} className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" /></th>
+                      <th className="w-12 px-4 py-3 text-left">
+                        <input
+                          type="checkbox"
+                          aria-label="Selecionar reservas de todas as páginas"
+                          onChange={handleSelectAll}
+                          checked={isAllSelected}
+                          disabled={isLoading || sortedReservations.length === 0}
+                          ref={(input) => { if (input) input.indeterminate = isPartiallySelected; }}
+                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                      </th>
                       <TableHeader title="Aluno" sortKey="alunoNome" sortConfig={sortConfig} onSort={handleSort} />
                       <TableHeader title="Paciente" sortKey="pacienteNome" sortConfig={sortConfig} onSort={handleSort} />
                       <TableHeader title="Categoria" sortKey="category" sortConfig={sortConfig} onSort={handleSort} />
@@ -370,7 +417,7 @@ const CheckPage: React.FC = () => {
                     ) : paginatedData.length > 0 ? (
                       paginatedData.map((item) => (
                         <tr key={item.id} className="hover:bg-slate-50 transition-colors duration-200">
-                          <td className="px-4 py-3"><input type="checkbox" {...register(item.id)} className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" /></td>
+                          <td className="px-4 py-3"><input type="checkbox" aria-label={`Selecionar reserva de ${item.pacienteNome}`} {...register(item.id)} className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" /></td>
                           <td className="px-4 py-3 font-medium text-slate-900 whitespace-nowrap">{item.alunoNome}</td>
                           <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{item.pacienteNome}</td>
                           <td className="px-4 py-3 whitespace-nowrap"><span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">{item.category}</span></td>
@@ -442,6 +489,8 @@ const FilterPanel: React.FC<{
   setCategoriaFilter: (filter: string) => void;
   periodoFilter: string;
   setPeriodoFilter: (filter: string) => void;
+  registrationSort: SortDirection | '';
+  onRegistrationSortChange: (direction: SortDirection | '') => void;
   setIsFilterModalOpen: (isOpen: boolean) => void;
 }> = ({
   startDate,
@@ -454,12 +503,14 @@ const FilterPanel: React.FC<{
   setCategoriaFilter,
   periodoFilter,
   setPeriodoFilter,
+  registrationSort,
+  onRegistrationSortChange,
   setIsFilterModalOpen
 }) => (
   <div className="space-y-6">
     <div className="flex justify-between items-center">
       <h2 className="text-2xl font-bold text-slate-800 flex items-center"><FiFilter className="mr-2" />Filtros</h2>
-      <button onClick={() => setIsFilterModalOpen(false)} className="lg:hidden p-1 rounded-full hover:bg-slate-100">
+      <button type="button" aria-label="Fechar filtros" onClick={() => setIsFilterModalOpen(false)} className="lg:hidden p-1 rounded-full hover:bg-slate-100">
         <FiX size={20} />
       </button>
     </div>
@@ -494,6 +545,18 @@ const FilterPanel: React.FC<{
         {['Matutino', 'Vespertino', 'Noturno'].map(p => <option key={p} value={p}>{p}</option>)}
       </select>
     </div>
+    <label className="block">
+      <span className="mb-1 block text-sm font-medium text-slate-700">Ordenar por matrícula</span>
+      <select
+        value={registrationSort}
+        onChange={(e) => onRegistrationSortChange(e.target.value as SortDirection | '')}
+        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 transition-shadow duration-200 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500"
+      >
+        <option value="">Padrão</option>
+        <option value="ascending">Crescente</option>
+        <option value="descending">Decrescente</option>
+      </select>
+    </label>
   </div>
 );
 
@@ -512,11 +575,19 @@ const StatCard: React.FC<StatCardProps> = ({ icon, title, value, color }) => {
 };
 
 interface TableHeaderProps { title: string; sortKey: keyof Vinculo; sortConfig: SortConfig; onSort: (key: keyof Vinculo) => void; }
-const TableHeader: React.FC<TableHeaderProps> = ({ title, sortKey, sortConfig, onSort }) => (
-  <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider cursor-pointer hover:bg-slate-100" onClick={() => onSort(sortKey)}>
-    <div className="flex items-center gap-2">{title}{sortConfig?.key === sortKey ? (sortConfig.direction === 'ascending' ? <FiChevronUp className="text-emerald-600" /> : <FiChevronDown className="text-emerald-600" />) : <FiChevronDown className="text-slate-300" />}</div>
-  </th>
-);
+const TableHeader: React.FC<TableHeaderProps> = ({ title, sortKey, sortConfig, onSort }) => {
+  const direction = sortConfig.key === sortKey ? sortConfig.direction : undefined;
+  const Chevron = direction === 'ascending' ? FiChevronUp : FiChevronDown;
+
+  return (
+    <th scope="col" aria-sort={direction} className="text-left hover:bg-slate-100">
+      <button type="button" onClick={() => onSort(sortKey)} className="flex w-full items-center gap-2 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+        {title}
+        <Chevron aria-hidden="true" className={direction ? 'text-emerald-600' : 'text-slate-300'} />
+      </button>
+    </th>
+  );
+};
 
 const SkeletonRow = () => (
   <tr className="animate-pulse">

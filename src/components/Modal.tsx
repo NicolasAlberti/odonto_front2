@@ -1,89 +1,53 @@
-// src/components/Modal.tsx
+"use client";
 
-import React, { useState } from "react";
-import { FiCheckCircle, FiXCircle } from "react-icons/fi";
+import { useState } from "react";
+import { Dialog, DialogPanel, DialogTitle, Description } from "@headlessui/react";
+import { Download } from "lucide-react";
 
-interface ModalProps {
-  onClose: () => void;
-  onConfirm: (selectedTerms: string[]) => void;
+interface ConsentModalProps {
+    onClose: () => void;
+    onConfirm: () => Promise<void>;
+    dismissLabel?: string;
 }
 
-const Modal: React.FC<ModalProps> = ({ onClose, onConfirm }) => {
-  const [selectedTerms, setSelectedTerms] = useState<string[]>([]);
+export default function ConsentModal({ onClose, onConfirm, dismissLabel = "Cancelar" }: ConsentModalProps) {
+    const [isGenerating, setIsGenerating] = useState(false);
+    const [error, setError] = useState("");
 
-  const terms = [
-    "Termo de Consentimento de Tratamento de Dados",
-    "Termo de Livre Esclarecimento",
-    
-  ];
+    const handleConfirm = async () => {
+        setError("");
+        setIsGenerating(true);
+        try {
+            await onConfirm();
+        } catch (error) {
+            console.error("Erro ao gerar ou baixar o termo:", error);
+            setError("Não foi possível gerar ou baixar o termo. Tente novamente.");
+        } finally {
+            setIsGenerating(false);
+        }
+    };
 
-  const handleCheckboxChange = (term: string) => {
-    setSelectedTerms((prev) =>
-      prev.includes(term) ? prev.filter((t) => t !== term) : [...prev, term]
+    return (
+        <Dialog open onClose={isGenerating ? () => {} : onClose} className="fixed inset-0 z-50 overflow-y-auto">
+            <div className="fixed inset-0 bg-black/60" aria-hidden="true" />
+            <div className="relative flex min-h-full items-center justify-center p-4">
+                <DialogPanel className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+                    <DialogTitle className="text-2xl font-bold text-slate-800">Gerar termo de consentimento</DialogTitle>
+                    <Description className="mt-2 text-slate-600">
+                        Baixe um único PDF com o consentimento livre e esclarecido e o consentimento para tratamento de dados.
+                    </Description>
+                    {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
+                    <div className="mt-6 flex flex-wrap justify-end gap-3">
+                        <button type="button" data-autofocus onClick={onClose} disabled={isGenerating} className="rounded-lg bg-slate-100 px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-50">
+                            {dismissLabel}
+                        </button>
+                        <button type="button" onClick={handleConfirm} disabled={isGenerating} className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                            <Download className="h-5 w-5" aria-hidden="true" />
+                            {isGenerating ? "Gerando…" : "Gerar e baixar"}
+                        </button>
+                    </div>
+                </DialogPanel>
+            </div>
+        </Dialog>
     );
-  };
-
-  const handleConfirm = () => {
-    if (selectedTerms.length === 0) {
-      alert("Selecione pelo menos um termo para gerar.");
-      return;
-    }
-    onConfirm(selectedTerms);
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black bg-opacity-40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg w-full max-w-md relative shadow-lg">
-        <button
-          className="absolute top-4 right-4 text-gray-500 hover:text-gray-700 focus:outline-none"
-          onClick={onClose}
-        >
-          <FiXCircle size={24} />
-        </button>
-        <div className="p-6">
-          <h2 className="text-2xl font-semibold mb-4 text-gray-800">
-            Gerar Termos
-          </h2>
-          <p className="mb-6 text-gray-600">
-            Selecione os termos que você deseja gerar para este paciente:
-          </p>
-          <form className="space-y-4">
-            {terms.map((term) => (
-              <div key={term} className="flex items-center">
-                <input
-                  type="checkbox"
-                  id={term}
-                  name={term}
-                  value={term}
-                  checked={selectedTerms.includes(term)}
-                  onChange={() => handleCheckboxChange(term)}
-                  className="h-5 w-5 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
-                />
-                <label htmlFor={term} className="ml-3 block text-gray-700">
-                  {term}
-                </label>
-              </div>
-            ))}
-          </form>
-          <div className="flex justify-end mt-8 space-x-4">
-            <button
-              onClick={onClose}
-              className="flex items-center px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 focus:outline-none"
-            >
-              <FiXCircle className="mr-2" /> Cancelar
-            </button>
-            <button
-              onClick={handleConfirm}
-              className="flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none"
-            >
-              <FiCheckCircle className="mr-2" /> Gerar
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export default Modal;
+}

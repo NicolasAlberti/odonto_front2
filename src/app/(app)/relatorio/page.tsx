@@ -1,6 +1,7 @@
 // src/app/relatorios/page.tsx
 "use client";
 
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
 import React, { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import jsPDF from "jspdf";
@@ -75,8 +76,6 @@ type DateInputProps = {
   onChange: (value: string) => void;
 };
 
-
-const API_BASE_URL = "http://10.95.40.183:8000";
 
 // --- Main Page Component ---
 export default function RelatorioPage() {

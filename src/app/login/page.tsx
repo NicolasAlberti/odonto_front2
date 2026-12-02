@@ -1,6 +1,7 @@
 // src/app/login/page.tsx
 "use client";
 
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { User, Lock, LogIn, CheckCircle, AlertTriangle, Loader2 } from "lucide-react";
@@ -123,7 +124,7 @@ export default function LoginPage() {
         formData.append("password", password);
 
         try {
-            const res = await fetch("http://10.95.40.183:8000/login", {
+            const res = await fetch(`${API_BASE_URL}/login`, {
                 method: "POST",
                 credentials: "include",
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },

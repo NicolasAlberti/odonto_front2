@@ -1,5 +1,6 @@
 "use client";
 
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
 import React, { useEffect, useState, useRef, useMemo, useCallback, ChangeEvent } from "react";
 import FullCalendar from "@fullcalendar/react";
 import type { EventClickArg, DateSelectArg, EventContentArg, DatesSetArg } from "@fullcalendar/core";
@@ -250,8 +251,6 @@ const customSelectStyles: StylesConfig<any, any> = {
         textDecoration: state.isDisabled ? 'line-through' : 'none',
     }),
 };
-
-const API_BASE_URL = "http://10.95.40.183:8000";
 
 const api: AxiosInstance = axios.create({
     baseURL: API_BASE_URL,

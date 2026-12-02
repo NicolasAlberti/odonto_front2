@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, ChangeEvent, Fragment } from "react";
+import { API_BASE_URL } from "@/utils/apiBaseUrl";
+import React, { useState, useEffect, ChangeEvent } from "react";
 import { format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
-import { UserPlus, ArrowLeft, ArrowRight, Check, UploadCloud, X, User, MapPin, Building, FileText, Download, CircleUserRound, Trash2 } from 'lucide-react';
-import { saveAs } from "file-saver";
+import { UserPlus, ArrowLeft, ArrowRight, Check, UploadCloud, User, MapPin, Building, CircleUserRound, Trash2 } from 'lucide-react';
+import ConsentModal from "@/components/Modal";
+import { downloadConsentTerm } from "@/utils/downloadConsentTerm";
 
 // --- Interfaces e Tipos ---
 
@@ -16,13 +18,6 @@ interface Address {
     cidade: string;
     uf: string;
     cep: string;
-}
-
-interface GenerateTermsResponse {
-    consent_data_pdf: string | null;
-    consent_explained_pdf: string | null;
-    minor_age_pdf: string | null;
-    [key: string]: string | null; // Index signature
 }
 
 // Tipos para as Props dos Componentes
@@ -72,6 +67,8 @@ type InformacoesGeraisProps = {
     setEstadoCivil: (value: string) => void;
     nome: string;
     setNome: (value: string) => void;
+    nomeSocial: string;
+    setNomeSocial: (value: string) => void;
     cpf: string;
     setCpf: (value: string) => void;
     rg: string;
@@ -90,8 +87,14 @@ type InformacoesGeraisProps = {
     setEmail: (value: string) => void;
     hasCompanion: boolean;
     setHasCompanion: (value: boolean) => void;
+    companionIsLegalRepresentative: boolean;
+    setCompanionIsLegalRepresentative: (value: boolean) => void;
     companionName: string;
     setCompanionName: (value: string) => void;
+    companionSocialName: string;
+    setCompanionSocialName: (value: string) => void;
+    companionBirthDate: string;
+    setCompanionBirthDate: (value: string) => void;
     companionCPF: string;
     setCompanionCPF: (value: string) => void;
     companionRG: string;
@@ -114,12 +117,6 @@ type EnderecoProps = {
     setComercial: React.Dispatch<React.SetStateAction<Address>>;
     handleBuscarCEP: (cep: string, tipo: 'residencial' | 'comercial') => void;
 };
-
-type TermsModalProps = {
-    onClose: () => void;
-    onConfirm: (selectedTerms: string[]) => void;
-};
-
 
 // --- Componentes Auxiliares ---
 
@@ -238,13 +235,16 @@ const WelcomeStep = ({ onNext }: WelcomeStepProps) => (
 const InformacoesGerais = (props: InformacoesGeraisProps) => {
     const {
         status, setStatus, dataCadastro, nascimento, setNascimento, idade, profissao, setProfissao,
-        estadoCivil, setEstadoCivil, nome, setNome, cpf, setCpf, rg, setRg, nacionalidade,
+        estadoCivil, setEstadoCivil, nome, setNome, nomeSocial, setNomeSocial, cpf, setCpf, rg, setRg, nacionalidade,
         setNacionalidade, sexo, setSexo, telResidencial, setTelResidencial,
         telComercial, setTelComercial, celular, setCelular, email, setEmail,
-        hasCompanion, setHasCompanion, companionName, setCompanionName, companionCPF, setCompanionCPF, companionRG, setCompanionRG,
+        hasCompanion, setHasCompanion, companionIsLegalRepresentative, setCompanionIsLegalRepresentative,
+        companionName, setCompanionName, companionSocialName, setCompanionSocialName, companionBirthDate, setCompanionBirthDate,
+        companionCPF, setCompanionCPF, companionRG, setCompanionRG,
         avatarPreview, handleAvatarChange, handleRemoveAvatar,
         matricula, setMatricula, operadora, setOperadora, observacao, setObservacao
     } = props;
+    const companionRole = companionIsLegalRepresentative ? "responsável" : "acompanhante";
 
     return (
         <motion.div initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
@@ -263,6 +263,7 @@ const InformacoesGerais = (props: InformacoesGeraisProps) => {
                     </div>
                     <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
                         <Input id="nome" label="Nome Completo" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Digite o nome completo" className="sm:col-span-2" />
+                        <Input id="nomeSocial" label="Nome Social (opcional)" value={nomeSocial} onChange={(e) => setNomeSocial(e.target.value)} className="sm:col-span-2" />
                         <Input id="nascimento" label="Data de Nascimento" value={nascimento} onChange={(e) => setNascimento(e.target.value)} type="date" />
                         <div className="relative">
                             <label className="block text-sm font-medium text-slate-600 mb-1">Idade</label>
@@ -326,9 +327,19 @@ const InformacoesGerais = (props: InformacoesGeraisProps) => {
                                    transition={{ duration: 0.3 }}
                                    className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-4 overflow-hidden"
                                >
-                                   <Input id="companionName" label="Nome do Responsável" value={companionName} onChange={(e) => setCompanionName(e.target.value)} placeholder="Nome completo" className="sm:col-span-3" />
-                                   <Input id="companionCPF" label="CPF do Responsável" value={companionCPF} onChange={(e) => setCompanionCPF(e.target.value)} placeholder="000.000.000-00" />
-                                   <Input id="companionRG" label="RG do Responsável" value={companionRG} onChange={(e) => setCompanionRG(e.target.value)} placeholder="00.000.000-0" />
+                                   <label className="flex items-center gap-3 text-sm font-medium text-slate-700 sm:col-span-3">
+                                       <input type="checkbox" checked={companionIsLegalRepresentative} onChange={(e) => setCompanionIsLegalRepresentative(e.target.checked)} className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                                       É o responsável legal do paciente
+                                   </label>
+                                   <Input id="companionName" label={`Nome do ${companionRole}`} value={companionName} onChange={(e) => setCompanionName(e.target.value)} placeholder="Nome completo" className="sm:col-span-3" />
+                                   {companionIsLegalRepresentative && (
+                                       <>
+                                           <Input id="companionSocialName" label="Nome social do responsável (opcional)" value={companionSocialName} onChange={(e) => setCompanionSocialName(e.target.value)} className="sm:col-span-3" />
+                                           <Input id="companionBirthDate" label="Nascimento do responsável (opcional)" value={companionBirthDate} onChange={(e) => setCompanionBirthDate(e.target.value)} type="date" />
+                                       </>
+                                   )}
+                                   <Input id="companionCPF" label={`CPF do ${companionRole}`} value={companionCPF} onChange={(e) => setCompanionCPF(e.target.value)} placeholder="000.000.000-00" />
+                                   <Input id="companionRG" label={`RG do ${companionRole}`} value={companionRG} onChange={(e) => setCompanionRG(e.target.value)} placeholder="00.000.000-0" />
                                </motion.div>
                            )}
                        </AnimatePresence>
@@ -409,79 +420,6 @@ const Endereco = ({ residencial, setResidencial, comercial, setComercial, handle
 };
 
 
-const TermsModal = ({ onClose, onConfirm }: TermsModalProps) => {
-    const [selectedTerms, setSelectedTerms] = useState<string[]>([]);
-    const allTerms = [
-        { id: 'Termo de Consentimento de Tratamento de Dados', label: 'Termo de Consentimento de Dados' },
-        { id: 'Termo de Livre Esclarecimento', label: 'Termo de Consentimento Esclarecido' },
-        { id: 'Termo para Menor de Idade', label: 'Termo para Menor de Idade' },
-    ];
-
-    const handleToggleTerm = (termId: string) => {
-        setSelectedTerms(prev =>
-            prev.includes(termId) ? prev.filter(id => id !== termId) : [...prev, termId]
-        );
-    };
-
-    const handleConfirm = () => {
-        onConfirm(selectedTerms);
-    };
-
-    return (
-        <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex justify-center items-center p-4">
-            <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-8"
-            >
-                <div className="flex justify-between items-start mb-4">
-                    <div>
-                        <h2 className="text-2xl font-bold text-slate-800">Gerar Termos</h2>
-                        <p className="text-slate-500 mt-1">Selecione os termos para gerar e baixar em PDF.</p>
-                    </div>
-                    <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition">
-                        <X className="h-7 w-7" />
-                    </button>
-                </div>
-
-                <div className="space-y-4 my-8">
-                    {allTerms.map(term => (
-                        <label key={term.id} htmlFor={term.id} className="flex items-center gap-4 p-4 rounded-lg border hover:bg-slate-50 cursor-pointer transition">
-                            <input
-                                type="checkbox"
-                                id={term.id}
-                                checked={selectedTerms.includes(term.id)}
-                                onChange={() => handleToggleTerm(term.id)}
-                                className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0"
-                            />
-                            <span className="font-medium text-slate-700">{term.label}</span>
-                        </label>
-                    ))}
-                </div>
-
-                <div className="flex justify-end gap-4">
-                    <button
-                        onClick={onClose}
-                        className="px-6 py-2.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition font-semibold"
-                    >
-                        Pular
-                    </button>
-                    <button
-                        onClick={handleConfirm}
-                        disabled={selectedTerms.length === 0}
-                        className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition font-semibold disabled:bg-emerald-300 disabled:cursor-not-allowed"
-                    >
-                        <Download className="h-5 w-5" />
-                        Gerar e Baixar
-                    </button>
-                </div>
-            </motion.div>
-        </div>
-    );
-};
-
-
 // --- Componente Principal ---
 const CadastroPage = () => {
     // --- State Management ---
@@ -492,6 +430,7 @@ const CadastroPage = () => {
     const [profissao, setProfissao] = useState("");
     const [estadoCivil, setEstadoCivil] = useState("");
     const [nome, setNome] = useState("");
+    const [nomeSocial, setNomeSocial] = useState("");
     const [cpf, setCpf] = useState("");
     const [rg, setRg] = useState("");
     const [nacionalidade, setNacionalidade] = useState("");
@@ -503,7 +442,10 @@ const CadastroPage = () => {
     const [avatar, setAvatar] = useState<File | null>(null);
     const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
     const [hasCompanion, setHasCompanion] = useState(false);
+    const [companionIsLegalRepresentative, setCompanionIsLegalRepresentative] = useState(false);
     const [companionName, setCompanionName] = useState("");
+    const [companionSocialName, setCompanionSocialName] = useState("");
+    const [companionBirthDate, setCompanionBirthDate] = useState("");
     const [companionCPF, setCompanionCPF] = useState("");
     const [companionRG, setCompanionRG] = useState("");
     
@@ -603,6 +545,7 @@ const CadastroPage = () => {
             profissao,
             estadoCivil,
             nome,
+            nomeSocial: nomeSocial.trim() || null,
             cpf,
             rg,
             nacionalidade,
@@ -619,13 +562,16 @@ const CadastroPage = () => {
             clinicas: [],
             clinicas_old: [],
             hasCompanion,
+            companionIsLegalRepresentative: hasCompanion && companionIsLegalRepresentative,
             companionName: hasCompanion ? companionName : null,
+            companionSocialName: hasCompanion && companionIsLegalRepresentative ? companionSocialName.trim() || null : null,
+            companionBirthDate: hasCompanion && companionIsLegalRepresentative ? companionBirthDate || null : null,
             companionCPF: hasCompanion ? companionCPF : null,
             companionRG: hasCompanion ? companionRG : null,
         };
 
         try {
-            const response = await fetch("http://10.95.40.183:8000/api/cadastro", {
+            const response = await fetch(`${API_BASE_URL}/api/cadastro`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(formData),
@@ -649,39 +595,12 @@ const CadastroPage = () => {
         }
     };
 
-    const handleGenerateTerms = async (selectedTerms: string[]) => {
-        if (!currentPatientId || selectedTerms.length === 0) {
-             handleCloseModalAndReset();
-             return;
-        }
-        setIsLoading(true);
-        try {
-            const response = await fetch(`http://10.95.40.183:8000/api/generate_terms/${currentPatientId}`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ terms: selectedTerms }),
-            });
-            const data: GenerateTermsResponse = await response.json();
-            if (response.ok) {
-                Object.entries(data).forEach(([key, url]) => {
-                    if(url) {
-                        const filename = `${key.replace(/_/g, '-').toUpperCase()}.pdf`;
-                        saveAs(`http://10.95.40.183:8000${url}`, filename);
-                    }
-                });
-            } else {
-                console.error("Erro ao gerar os termos:", data);
-                alert("Erro ao gerar os termos.");
-            }
-        } catch (error: any) {
-            console.error("Erro ao gerar os termos:", error);
-            alert("Erro de conexão ao gerar os termos.");
-        } finally {
-            setIsLoading(false);
-            handleCloseModalAndReset();
-        }
+    const handleGenerateTerm = async () => {
+        if (!currentPatientId) return;
+        await downloadConsentTerm(API_BASE_URL, currentPatientId);
+        handleCloseModalAndReset();
     };
-    
+
     const handleCloseModalAndReset = () => {
         setIsTermsModalOpen(false);
         handleClearForm();
@@ -693,8 +612,9 @@ const CadastroPage = () => {
         setResidencial({ endereco: "", numero: "", bairro: "", complemento: "", cidade: "", uf: "", cep: "" });
         setComercial({ endereco: "", numero: "", bairro: "", complemento: "", cidade: "", uf: "", cep: "" });
         setCpf(""); setTelResidencial(""); setTelComercial(""); setCelular("");
-        setNome(""); setEstadoCivil(""); setRg(""); setNacionalidade(""); setSexo("");
+        setNome(""); setNomeSocial(""); setEstadoCivil(""); setRg(""); setNacionalidade(""); setSexo("");
         setEmail(""); setHasCompanion(false); setCompanionName(""); setCompanionCPF(""); setCompanionRG("");
+        setCompanionIsLegalRepresentative(false); setCompanionSocialName(""); setCompanionBirthDate("");
         setMatricula(""); setOperadora(""); setObservacao("");
         setCurrentStep(0);
         setCurrentPatientId(null);
@@ -714,13 +634,17 @@ const CadastroPage = () => {
                     nascimento={nascimento} setNascimento={setNascimento}
                     idade={idade} profissao={profissao} setProfissao={setProfissao}
                     estadoCivil={estadoCivil} setEstadoCivil={setEstadoCivil} nome={nome} setNome={setNome}
+                    nomeSocial={nomeSocial} setNomeSocial={setNomeSocial}
                     cpf={cpf} setCpf={setCpf} rg={rg} setRg={setRg} nacionalidade={nacionalidade}
                     setNacionalidade={setNacionalidade} sexo={sexo} setSexo={setSexo}
                     telResidencial={telResidencial} setTelResidencial={setTelResidencial}
                     telComercial={telComercial} setTelComercial={setTelComercial} celular={celular}
                     setCelular={setCelular} email={email} setEmail={setEmail}
                     hasCompanion={hasCompanion} setHasCompanion={setHasCompanion}
+                    companionIsLegalRepresentative={companionIsLegalRepresentative} setCompanionIsLegalRepresentative={setCompanionIsLegalRepresentative}
                     companionName={companionName} setCompanionName={setCompanionName}
+                    companionSocialName={companionSocialName} setCompanionSocialName={setCompanionSocialName}
+                    companionBirthDate={companionBirthDate} setCompanionBirthDate={setCompanionBirthDate}
                     companionCPF={companionCPF} setCompanionCPF={setCompanionCPF}
                     companionRG={companionRG} setCompanionRG={setCompanionRG}
                     avatarPreview={avatarPreview} handleAvatarChange={handleAvatarChange} handleRemoveAvatar={handleRemoveAvatar}
@@ -846,9 +770,10 @@ const CadastroPage = () => {
 
             <AnimatePresence>
                 {isTermsModalOpen && (
-                    <TermsModal
+                    <ConsentModal
                         onClose={handleCloseModalAndReset}
-                        onConfirm={handleGenerateTerms}
+                        onConfirm={handleGenerateTerm}
+                        dismissLabel="Pular"
                     />
                 )}
             </AnimatePresence>

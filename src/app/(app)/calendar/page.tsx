@@ -28,7 +28,29 @@ import {
 } from 'react-icons/md';
 import Modal from "react-modal";
 import debounce from "lodash.debounce";
-import { toast } from "react-toastify";
+import { toast, ToastContainer } from "react-toastify";
+import 'react-toastify/dist/ReactToastify.css';
+
+
+const pad2 = (num: number) => num.toString().padStart(2, "0");
+
+const formatLocalDate = (date: Date) =>
+    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+
+const parseLocalDate = (date: string) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return new Date(year, month - 1, day);
+};
+
+const localDayRange = (date: string) => {
+    const start = parseLocalDate(date);
+    start.setHours(0, 0, 0, 0);
+
+    const end = parseLocalDate(date);
+    end.setHours(23, 59, 59, 999);
+
+    return { start, end };
+};
 
 // --- Tipos e Interfaces ---
 
@@ -133,6 +155,8 @@ const disciplinaOptions: DisciplinaOption[] = [
     { value: "COI 2 t1", label: "COI 2 t1" },
     { value: "COI 2 t2", label: "COI 2 t2" },
     { value: "COI 3", label: "COI 3" },
+    { value: "COI 3 T1", label: "COI 3 T1" },
+    { value: "COI 3 T2", label: "COI 3 T2" },
     { value: "CLÍNICA INFANTIL", label: "CLÍNICA INFANTIL" },
     { value: "DIAGNÓSTICO BUCAL", label: "DIAGNÓSTICO BUCAL" },
     { value: "DENTÍSTICA", label: "DENTÍSTICA" },
@@ -142,12 +166,15 @@ const disciplinaOptions: DisciplinaOption[] = [
     { value: "GERIATRIA", label: "GERIATRIA" },
     { value: "ODONTOPEDIATRIA", label: "ODONTOPEDIATRIA" },
     { value: "ODONTO HOSPITALAR", label: "ODONTO HOSPITALAR" },
+    { value: "ODONTO HOSPITALAR RES", label: "ODONTO HOSPITALAR RES" },
     { value: "ORTODONTIA", label: "ORTODONTIA" },
     { value: "PACIENTES ESPECIAIS", label: "PACIENTES ESPECIAIS" },
     { value: "PERIODONTIA", label: "PERIODONTIA" },
-    { value: "REABILITAÇÃO T1", label: "REABILITAÇÃO T1" },
-    { value: "REABILITAÇÃO T2", label: "REABILITAÇÃO T2" },
+    { value: "REABILITAÇÃO", label: "REABILITAÇÃO" },
+    { value: "REABILITAÇÃO 9ºS", label: "REABILITAÇÃO 9ºS" },
     { value: "RADIOLOGIA", label: "RADIOLOGIA" },
+    { value: "TRIAGEM", label: "TRIAGEM" },
+    
 ];
 
 const periodOptions: PeriodOption[] = [
@@ -165,6 +192,9 @@ const disciplinaColors: { [key: string]: string } = {
     "COI 2 t1": "#4a237a",
     "COI 2 t2": "#23557a",
     "COI 3": "#FFD700",
+    "COI 3 T1": "#70ee60ff",
+    "COI 3 T2": "#87e3ffff",
+    "ODONTO HOSPITALAR RES": "#fac492ff",
     "CLÍNICA INFANTIL": "#FF69B4",
     "DIAGNÓSTICO BUCAL": "#8A2BE2",
     "DENTÍSTICA": "#FF4500",
@@ -177,12 +207,13 @@ const disciplinaColors: { [key: string]: string } = {
     "ORTODONTIA": "#FF8C00",
     "PACIENTES ESPECIAIS": "#FF1493",
     "PERIODONTIA": "#00CED1",
-    "REABILITAÇÃO T1": "#4682B4",
-    "REABILITAÇÃO T2": "#753781ff",
+    "REABILITAÇÃO": "#4682B4",
+    "REABILITAÇÃO 9ºS": "#753781ff",
     "RADIOLOGIA": "#D2691E",
+    "TRIAGEM": "#479b94ff",
 };
 
-const customSelectStyles = {
+const customSelectStyles: StylesConfig<any, any> = {
     control: (provided: any, state: ControlProps<any>) => ({
         ...provided,
         minHeight: '42px',
@@ -220,7 +251,7 @@ const customSelectStyles = {
     }),
 };
 
-const API_BASE_URL = "http://10.95.40.216:8000";
+const API_BASE_URL = "http://10.95.40.183:8000";
 
 const api: AxiosInstance = axios.create({
     baseURL: API_BASE_URL,
@@ -258,7 +289,7 @@ const CalendarPage: React.FC = () => {
 
     // Filtros
     const [selectedDisciplina, setSelectedDisciplina] = useState<DisciplinaOption | null>(null);
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatLocalDate(new Date());
     const [selectedDate, setSelectedDate] = useState<string>(today);
     const [selectedPeriod, setSelectedPeriod] = useState<PeriodOption | null>(null);
 
@@ -328,6 +359,7 @@ const CalendarPage: React.FC = () => {
     
     useEffect(() => {
         setIsClient(true);
+        Modal.setAppElement('body'); // Important for accessibility
     }, []);
 
     useEffect(() => {
@@ -349,11 +381,7 @@ const CalendarPage: React.FC = () => {
 
     useEffect(() => {
         if (isListView && selectedDate) {
-            const startOfDay = new Date(selectedDate);
-            startOfDay.setUTCHours(0, 0, 0, 0);
-
-            const endOfDay = new Date(selectedDate);
-            endOfDay.setUTCHours(23, 59, 59, 999);
+            const { start: startOfDay, end: endOfDay } = localDayRange(selectedDate);
 
             fetchEvents(startOfDay.toISOString(), endOfDay.toISOString());
         }
@@ -374,10 +402,7 @@ const CalendarPage: React.FC = () => {
             startStr = view.activeStart.toISOString();
             endStr = view.activeEnd.toISOString();
         } else if (isListView && selectedDate) {
-            const startOfDay = new Date(selectedDate);
-            startOfDay.setUTCHours(0, 0, 0, 0);
-            const endOfDay = new Date(selectedDate);
-            endOfDay.setUTCHours(23, 59, 59, 999);
+            const { start: startOfDay, end: endOfDay } = localDayRange(selectedDate);
             startStr = startOfDay.toISOString();
             endStr = endOfDay.toISOString();
         } else {
@@ -405,15 +430,27 @@ const CalendarPage: React.FC = () => {
         }
         
         if (selectedDate && isListView) {
-            tempEvents = tempEvents.filter(event => event.start.startsWith(selectedDate));
+            tempEvents = tempEvents.filter(event => formatLocalDate(new Date(event.start)) === selectedDate);
         }
 
         if (selectedPeriod) {
             tempEvents = tempEvents.filter(event => {
-                const hour = new Date(event.start).getUTCHours();
-                if (selectedPeriod.value === "MATUTINO") return hour >= 7 && hour < 13;
-                if (selectedPeriod.value === "VESPERTINO") return hour >= 13 && hour < 18;
-                if (selectedPeriod.value === "NOTURNO") return hour >= 18 && hour < 23;
+                const eventDate = new Date(event.start);
+                // Use local hours and minutes for filtering based on user's timezone
+                const timeValue = eventDate.getHours() + eventDate.getMinutes() / 60;
+
+                if (selectedPeriod.value === "MATUTINO") {
+                    // 07:00 até 12:00
+                    return timeValue >= 7 && timeValue <= 12;
+                }
+                if (selectedPeriod.value === "VESPERTINO") {
+                    // 12:30 até 17:00
+                    return timeValue >= 12.5 && timeValue <= 17;
+                }
+                if (selectedPeriod.value === "NOTURNO") {
+                    // 17:30 até 22:00
+                    return timeValue >= 17.5 && timeValue <= 22;
+                }
                 return true;
             });
         }
@@ -433,13 +470,13 @@ const CalendarPage: React.FC = () => {
         if (event) {
             const startDate = new Date(event.start);
     
-            const year = startDate.getUTCFullYear();
-            const month = (startDate.getUTCMonth() + 1).toString().padStart(2, '0');
-            const day = startDate.getUTCDate().toString().padStart(2, '0');
+            const year = startDate.getFullYear();
+            const month = (startDate.getMonth() + 1).toString().padStart(2, '0');
+            const day = startDate.getDate().toString().padStart(2, '0');
             const formattedDate = `${year}-${month}-${day}`;
     
-            const hours = startDate.getUTCHours().toString().padStart(2, '0');
-            const minutes = startDate.getUTCMinutes().toString().padStart(2, '0');
+            const hours = startDate.getHours().toString().padStart(2, '0');
+            const minutes = startDate.getMinutes().toString().padStart(2, '0');
             const formattedTime = `${hours}:${minutes}`;
             
             setSelectedEvent(event);
@@ -457,7 +494,7 @@ const CalendarPage: React.FC = () => {
 
     const handleDateSelect = (selectInfo: DateSelectArg) => {
         const selectedStart = new Date(selectInfo.start);
-        const formattedDate = selectedStart.toISOString().split("T")[0];
+        const formattedDate = formatLocalDate(selectedStart);
         const formattedTime = selectedStart.toTimeString().split(":").slice(0, 2).join(":");
         setFormData({
             dataSolicitada: formattedDate,
@@ -485,16 +522,21 @@ const CalendarPage: React.FC = () => {
             return;
         }
         
-        const [year, month, day] = formData.dataSolicitada.split('-').map(Number);
-        const [hour, minute] = formData.horarioSolicitado.split(':').map(Number);
+        const startString = `${formData.dataSolicitada}T${formData.horarioSolicitado}:00`;
         
-        const startDateTimeUTC = new Date(Date.UTC(year, month - 1, day, hour, minute));
-        const endDateTimeUTC = new Date(startDateTimeUTC.getTime() + 60 * 60 * 1000);
+        const startDate = new Date(startString);
+        const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
+
+        const formatToLocalISO = (date: Date) => {
+            const pad = (num: number) => num.toString().padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+        };
+        const endString = formatToLocalISO(endDate);
 
         const newEventData = {
             title: `${formData.pacienteNome} - ${formData.category}`,
-            start: startDateTimeUTC.toISOString(),
-            end: endDateTimeUTC.toISOString(),
+            start: startString,
+            end: endString,
             description: formData.description || "",
             location: "",
             category: formData.category || "",
@@ -597,7 +639,6 @@ const CalendarPage: React.FC = () => {
                 status: "ativo",
             }));
 
-            // Send the array directly
             await api.post("/api/bloqueios/bulk", blocksToCreate);
 
             await fetchLocks();
@@ -633,7 +674,6 @@ const CalendarPage: React.FC = () => {
                 status: "ativo",
             }));
 
-            // Send the array directly
             await api.post("/api/bloqueios/bulk", blocksToCreate);
 
             await fetchLocks();
@@ -653,8 +693,8 @@ const CalendarPage: React.FC = () => {
         if (!newLockedPeriodStart || !newLockedPeriodEnd || !selectedClinicsForBlockPeriod || selectedClinicsForBlockPeriod.length === 0) {
             toast.warn("Preencha todos os campos."); return;
         }
-        const startDate = new Date(newLockedPeriodStart);
-        const endDate = new Date(newLockedPeriodEnd);
+        const startDate = parseLocalDate(newLockedPeriodStart);
+        const endDate = parseLocalDate(newLockedPeriodEnd);
         if (startDate > endDate) {
             toast.error("Data de início deve ser anterior ou igual à de fim."); return;
         }
@@ -662,7 +702,7 @@ const CalendarPage: React.FC = () => {
         const dates = [];
         let currentDate = new Date(startDate);
         while (currentDate <= endDate) {
-            dates.push(currentDate.toISOString().split("T")[0]);
+            dates.push(formatLocalDate(currentDate));
             currentDate.setDate(currentDate.getDate() + 1);
         }
 
@@ -679,7 +719,6 @@ const CalendarPage: React.FC = () => {
                 }))
             );
             if (blocks.length > 0) {
-                // Send the array directly
                 await api.post("/api/bloqueios/bulk", blocks);
             }
             await fetchLocks();
@@ -767,7 +806,6 @@ const CalendarPage: React.FC = () => {
     newValue: SingleValue<PatientOption> | MultiValue<PatientOption>,
     actionMeta: ActionMeta<PatientOption>
 ) => {
-    // Como não estamos usando `isMulti`, podemos converter o valor com segurança.
     const option = newValue as SingleValue<PatientOption>;
 
     setSelectedPatientOption(option);
@@ -818,13 +856,14 @@ const CalendarPage: React.FC = () => {
     useEffect(() => {
         if (formData.horarioSolicitado) {
             const [hour, minute] = formData.horarioSolicitado.split(':').map(Number);
+            const timeValue = hour + minute / 60;
             
             let newPeriod = "";
-            if (hour >= 7 && hour < 13) {
+            if (timeValue >= 7 && timeValue <= 12) {
                 newPeriod = "MATUTINO";
-            } else if (hour >= 13 && (hour < 17 || (hour === 17 && minute < 30))) {
+            } else if (timeValue >= 12.5 && timeValue <= 17) {
                 newPeriod = "VESPERTINO";
-            } else if ((hour === 17 && minute >= 30) || (hour > 17 && hour < 23)) {
+            } else if (timeValue >= 17.5 && timeValue <= 22) {
                 newPeriod = "NOTURNO";
             }
             
@@ -884,6 +923,7 @@ const CalendarPage: React.FC = () => {
     // --- RENDER ---
     return (
         <div className="w-full h-screen bg-gray-100 flex flex-col font-sans">
+            <ToastContainer position="top-right" autoClose={5000} hideProgressBar={false} />
             {loading && (
                 <div className="fixed inset-0 bg-white/70 backdrop-blur-sm flex items-center justify-center z-[10000]">
                     <div className="animate-spin rounded-full h-14 w-14 border-4 border-t-blue-600 border-gray-200"></div>
@@ -1031,7 +1071,6 @@ const CalendarPage: React.FC = () => {
                 isOpen={modalIsOpen} onRequestClose={closeModal} contentLabel={isEditing ? "Editar Evento" : "Criar Novo Evento"}
                 className="max-w-3xl w-full mx-4 md:mx-auto mt-10 bg-white p-8 rounded-2xl shadow-2xl overflow-y-auto max-h-[90vh]"
                 overlayClassName="fixed inset-0 bg-black/60 flex justify-center items-start pt-10 z-50"
-                ariaHideApp={false}
             >
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-3xl font-bold text-gray-800">{isEditing ? "Editar Evento" : "Criar Novo Evento"}</h2>
@@ -1072,7 +1111,7 @@ const CalendarPage: React.FC = () => {
                                 const option = newValue as SingleValue<DisciplinaOption>;
                                 setFormData({ ...formData, category: option ? option.value : "" });
                             }}
-                                            isClearable placeholder="Selecione uma disciplina" styles={customSelectStyles} required
+                                                isClearable placeholder="Selecione uma disciplina" styles={customSelectStyles} required
                             />
                         </div>
                     </div>
@@ -1114,7 +1153,6 @@ const CalendarPage: React.FC = () => {
                 isOpen={viewLocksModalOpen} onRequestClose={() => setViewLocksModalOpen(false)} contentLabel="Bloqueios Ativos"
                 className="max-w-4xl w-full mx-4 md:mx-auto mt-10 bg-white p-6 rounded-2xl shadow-2xl flex flex-col max-h-[80vh]"
                 overlayClassName="fixed inset-0 bg-black/60 flex justify-center items-center z-50"
-                ariaHideApp={false}
             >
                 <div className="flex justify-between items-center mb-4 flex-shrink-0">
                     <h2 className="text-2xl font-bold text-gray-800">Bloqueios Ativos</h2>
@@ -1258,8 +1296,9 @@ const getPresenceIcon = (status: EventData['presenceStatus'], size: number = 22)
 
 const EventRow = React.memo<{ event: EventData; onEventClick: (event: EventData) => void; }>(({ event, onEventClick }) => {
     const categoryColor = disciplinaColors[event.category || ''] || '#3b82f6';
-    const borderColor = event.alertStatus === "active" ? "#f472b6" : categoryColor;
-    const backgroundClass = event.alertStatus === "active" ? "bg-red-50 hover:bg-red-100" : "bg-white hover:bg-gray-50";
+    // --- ALTERADO: Cor da borda e fundo para alertas ---
+    const borderColor = event.alertStatus === "active" ? "#ef4444" : categoryColor; // Vermelho mais forte
+    const backgroundClass = event.alertStatus === "active" ? "bg-red-100 hover:bg-red-200" : "bg-white hover:bg-gray-50"; // Fundo mais forte
 
     return (
         <div
@@ -1273,6 +1312,12 @@ const EventRow = React.memo<{ event: EventData; onEventClick: (event: EventData)
                         <MdPerson className="text-blue-600 flex-shrink-0" size={20} />
                         <p className="text-base font-bold text-gray-800 truncate" title={event.pacienteNome}>
                             {event.pacienteNome || 'Paciente não informado'}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-3 text-sm text-gray-500 mb-2">
+                        <MdAssignment className="text-gray-400 flex-shrink-0" size={20} />
+                        <p className="truncate" title={event.category}>
+                            {event.category || 'Clínica não informada'}
                         </p>
                     </div>
                     <div className="flex items-center gap-3 text-sm text-gray-500">
@@ -1299,9 +1344,10 @@ const EventRow = React.memo<{ event: EventData; onEventClick: (event: EventData)
                     )}
                 </div>
             </div>
+            {/* --- ALTERADO: Estilo da observação --- */}
             {event.description && (
-                <div className="border-t bg-gray-50/70 px-4 py-2 text-xs text-gray-600">
-                    <strong>Obs:</strong> {event.description}
+                <div className="border-t bg-gray-50/70 px-4 py-3 text-sm text-gray-800">
+                    <strong className="font-extrabold text-gray-900">Observações:</strong> {event.description}
                 </div>
             )}
         </div>
@@ -1359,8 +1405,19 @@ const ListView: React.FC<{
     selectedDate: string;
 }> = ({ events, onEventClick, selectedDate }) => {
 
+    const [patientSearchTerm, setPatientSearchTerm] = useState("");
+
+    const filteredEvents = useMemo(() => {
+        if (!patientSearchTerm) {
+            return events;
+        }
+        return events.filter(event =>
+            event.pacienteNome?.toLowerCase().includes(patientSearchTerm.toLowerCase())
+        );
+    }, [events, patientSearchTerm]);
+
     const eventsByCategory = useMemo(() => {
-        const grouped = events.reduce((acc: { [key: string]: EventData[] }, event) => {
+        const grouped = filteredEvents.reduce((acc: { [key: string]: EventData[] }, event) => {
             const category = event.category || "Sem Disciplina";
             if (!acc[category]) acc[category] = [];
             acc[category].push(event);
@@ -1370,7 +1427,7 @@ const ListView: React.FC<{
             grouped[category].sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
         }
         return grouped;
-    }, [events]);
+    }, [filteredEvents]);
 
     const categoryOrder = useMemo(() => Object.keys(eventsByCategory).sort(), [eventsByCategory]);
     
@@ -1390,17 +1447,28 @@ const ListView: React.FC<{
 
     return (
         <div className="max-w-screen-xl mx-auto mt-8">
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4 mb-6">
                 <h2 className="text-3xl font-bold text-gray-800">
                     Agendamentos para {new Date(selectedDate + 'T00:00:00').toLocaleDateString('pt-BR', { timeZone: 'UTC', day: '2-digit', month: 'long', year: 'numeric' })}
                 </h2>
+                <div className="w-full md:w-auto md:max-w-xs">
+                    <input
+                        type="text"
+                        value={patientSearchTerm}
+                        onChange={(e) => setPatientSearchTerm(e.target.value)}
+                        placeholder="Buscar paciente..."
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                    />
+                </div>
             </div>
 
             {categoryOrder.length === 0 ? (
                 <div className="text-center py-20 bg-white rounded-lg shadow-md">
                     <MdCalendarToday size={56} className="mx-auto text-gray-300" />
                     <h3 className="mt-5 text-2xl font-semibold text-gray-700">Nenhum evento encontrado</h3>
-                    <p className="mt-2 text-gray-500">Não há agendamentos para a data e filtros selecionados.</p>
+                    <p className="mt-2 text-gray-500">
+                        {patientSearchTerm ? "Nenhum paciente encontrado com esse nome." : "Não há agendamentos para a data e filtros selecionados."}
+                    </p>
                 </div>
             ) : (
                 <div className="space-y-4">

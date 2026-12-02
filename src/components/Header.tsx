@@ -62,7 +62,7 @@ const Header = () => {
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const response = await fetch("http://10.95.40.216:8000/usuarios/me", {
+        const response = await fetch("http://10.95.40.183:8000/usuarios/me", {
           credentials: "include",
         });
         if (response.ok) {
@@ -78,7 +78,7 @@ const Header = () => {
 
   const handleLogout = async () => {
     try {
-      const response = await fetch("http://10.95.40.216:8000/logout", {
+      const response = await fetch("http://10.95.40.183:8000/logout", {
         method: "POST",
         credentials: "include",
       });

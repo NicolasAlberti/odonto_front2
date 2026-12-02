@@ -1,9 +1,10 @@
 /*
  * =================================================================
- * src/app/(app)/check/page.tsx (Versão Corrigida)
+ * src/app/(app)/check/page.tsx (Versão Atualizada)
  * =================================================================
- * Código ajustado com tipagem explícita para resolver todos os
- * erros de compilação do TypeScript.
+ * Código ajustado para implementar filtro de data por período (início e fim)
+ * em vez de um único dia.
+ * Correção de erro de tipagem no componente DatePicker.
  */
 "use client";
 
@@ -27,12 +28,22 @@ import ReactPaginate from 'react-paginate';
 
 // Register Chart.js components and the date picker locale
 Chart.register(ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement, Title);
-registerLocale('pt-BR', ptBR);
+registerLocale('pt-BR', ptBR as Locale);
 
+
+const localDayRange = (startDate: Date, endDate: Date) => {
+  const start = new Date(startDate);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(endDate);
+  end.setHours(23, 59, 59, 999);
+
+  return { start, end };
+};
 
 // --- API Configuration ---
 const api: AxiosInstance = axios.create({
-  baseURL: 'http://10.95.40.216:8000',
+  baseURL: 'http://10.95.40.183:8000',
   timeout: 8000,
   withCredentials: true,
 });
@@ -70,7 +81,8 @@ const CheckPage: React.FC = () => {
   const [isFilterModalOpen, setIsFilterModalOpen] = useState<boolean>(false);
 
   // Filters
-  const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+  const [startDate, setStartDate] = useState<Date | null>(new Date());
+  const [endDate, setEndDate] = useState<Date | null>(new Date());
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [categoriaFilter, setCategoriaFilter] = useState<string>('');
   const [periodoFilter, setPeriodoFilter] = useState<string>('');
@@ -86,24 +98,20 @@ const CheckPage: React.FC = () => {
   // --- Data Fetching ---
   useEffect(() => {
     const fetchReservations = async () => {
-      if (!selectedDate) {
+      if (!startDate || !endDate) {
         setReservations([]);
         return;
       }
 
       setIsLoading(true);
       
-      const startOfDay = new Date(selectedDate);
-      startOfDay.setUTCHours(0, 0, 0, 0);
-
-      const endOfDay = new Date(selectedDate);
-      endOfDay.setUTCHours(23, 59, 59, 999);
+      const { start: startOfPeriod, end: endOfPeriod } = localDayRange(startDate, endDate);
 
       try {
         const response = await api.get<Vinculo[]>('/api/events', {
             params: {
-                start: startOfDay.toISOString(),
-                end: endOfDay.toISOString(),
+                start: startOfPeriod.toISOString(),
+                end: endOfPeriod.toISOString(),
             }
         });
         const formattedData = response.data.map(item => ({ ...item, check: item.check || 'NAO' }));
@@ -117,7 +125,7 @@ const CheckPage: React.FC = () => {
     };
 
     fetchReservations();
-  }, [selectedDate]);
+  }, [startDate, endDate]);
 
   // --- Memoized Data Processing ---
   const filteredReservations = useMemo(() => {
@@ -153,7 +161,7 @@ const CheckPage: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(0);
-  }, [categoriaFilter, periodoFilter, searchTerm, selectedDate]);
+  }, [categoriaFilter, periodoFilter, searchTerm, startDate, endDate]);
 
   // --- Event Handlers ---
   const handleSort = (key: keyof Vinculo) => {
@@ -190,9 +198,9 @@ const CheckPage: React.FC = () => {
   };
 
   const generatePDFReport = () => {
-    if (!selectedDate || sortedReservations.length === 0) {
-      toast.info('Não há dados para gerar o relatório para a data selecionada.');
-      return;
+    if (!startDate || !endDate || sortedReservations.length === 0) {
+        toast.info('Não há dados para gerar o relatório para o período selecionado.');
+        return;
     }
     const doc = new jsPDF();
     doc.setFont('helvetica', 'bold');
@@ -200,7 +208,12 @@ const CheckPage: React.FC = () => {
     doc.text('Relatório de Presenças', 14, 22);
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Data: ${selectedDate.toLocaleDateString('pt-BR')}`, 14, 30);
+
+    const dateText = startDate.getTime() === endDate.getTime()
+        ? `Data: ${startDate.toLocaleDateString('pt-BR')}`
+        : `Período: ${startDate.toLocaleDateString('pt-BR')} a ${endDate.toLocaleDateString('pt-BR')}`;
+    doc.text(dateText, 14, 30);
+
     (doc as any).autoTable({
       head: [['Aluno', 'Paciente', 'Categoria', 'Período', 'Horário', 'Presença', 'Status']],
       body: sortedReservations.map(r => [
@@ -255,9 +268,8 @@ const CheckPage: React.FC = () => {
     paginatedData.forEach(item => setValue(item.id, e.target.checked, { shouldDirty: true }));
   };
   
-  // NOVO: Função para limpar a seleção
   const handleClearSelection = () => {
-    reset(); // A função reset do react-hook-form limpa todos os campos
+    reset();
   };
 
   const isAllSelected = paginatedData.length > 0 && paginatedData.every(item => watchedIds[item.id]);
@@ -277,55 +289,43 @@ const CheckPage: React.FC = () => {
     closeOnClick: true, pauseOnHover: true, draggable: true,
   };
 
-  // --- Sub-components ---
-  const FilterPanel = () => (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-slate-800 flex items-center"><FiFilter className="mr-2" />Filtros</h2>
-        <button onClick={() => setIsFilterModalOpen(false)} className="lg:hidden p-1 rounded-full hover:bg-slate-100">
-          <FiX size={20} />
-        </button>
-      </div>
-      <div className="relative">
-        <label htmlFor="date-picker" className="block text-sm font-medium text-slate-700 mb-1">Data</label>
-        <FiCalendar className="absolute left-3 top-9 text-slate-400 z-10" />
-        <DatePicker id="date-picker" selected={selectedDate} onChange={(date: Date | null) => setSelectedDate(date)} dateFormat="dd/MM/yyyy" locale="pt-BR" className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" placeholderText="Selecione a data" />
-      </div>
-      <div className="relative">
-        <label htmlFor="search-input" className="block text-sm font-medium text-slate-700 mb-1">Pesquisar</label>
-        <FiSearch className="absolute left-3 top-9 text-slate-400" />
-        <input id="search-input" type="text" placeholder="Aluno, paciente..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" />
-      </div>
-      <div>
-        <label htmlFor="category-filter" className="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
-        <select id="category-filter" value={categoriaFilter} onChange={(e) => setCategoriaFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
-          <option value="">Todas</option>
-          {["ALTA TECNOLOGIA", "ALTA COMPLEXIDADE", "BUCOMAXILOFACIAL", "COI 1", "COI 2", "COI 2 t1", "COI 2 t2", "COI 3", "CLÍNICA INFANTIL", "DIAGNÓSTICO BUCAL", "DENTÍSTICA", "ESTOMATOLOGIA", "ESTÉTICA BRANCA E VERMELHA", "ENDODONTIA", "GERIATRIA", "ODONTOPEDIATRIA", "ODONTO HOSPITALAR", "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO T1", "REABILITAÇÃO T2", "RADIOLOGIA", "TRIAGEM"].map(cat => <option key={cat} value={cat}>{cat}</option>)}
-        </select>
-      </div>
-      <div>
-        <label htmlFor="period-filter" className="block text-sm font-medium text-slate-700 mb-1">Período</label>
-        <select id="period-filter" value={periodoFilter} onChange={(e) => setPeriodoFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
-          <option value="">Todos</option>
-          {['Matutino', 'Vespertino', 'Noturno'].map(p => <option key={p} value={p}>{p}</option>)}
-        </select>
-      </div>
-    </div>
-  );
-
   // --- Render ---
   return (
     <>
       <ToastContainer {...toastOptions} />
       <div className="flex flex-col lg:flex-row lg:items-start gap-8">
         <aside className="hidden lg:block w-80 flex-shrink-0 sticky top-6">
-          <FilterPanel />
+          <FilterPanel
+            startDate={startDate}
+            setStartDate={setStartDate}
+            endDate={endDate}
+            setEndDate={setEndDate}
+            searchTerm={searchTerm}
+            setSearchTerm={setSearchTerm}
+            categoriaFilter={categoriaFilter}
+            setCategoriaFilter={setCategoriaFilter}
+            periodoFilter={periodoFilter}
+            setPeriodoFilter={setPeriodoFilter}
+            setIsFilterModalOpen={setIsFilterModalOpen}
+          />
         </aside>
 
         {isFilterModalOpen && (
           <div className="fixed inset-0 bg-black/50 z-50 flex justify-center items-center lg:hidden" onClick={() => setIsFilterModalOpen(false)}>
             <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm m-4 p-6" onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-              <FilterPanel />
+              <FilterPanel
+                startDate={startDate}
+                setStartDate={setStartDate}
+                endDate={endDate}
+                setEndDate={setEndDate}
+                searchTerm={searchTerm}
+                setSearchTerm={setSearchTerm}
+                categoriaFilter={categoriaFilter}
+                setCategoriaFilter={setCategoriaFilter}
+                periodoFilter={periodoFilter}
+                setPeriodoFilter={setPeriodoFilter}
+                setIsFilterModalOpen={setIsFilterModalOpen}
+              />
             </div>
           </div>
         )}
@@ -383,7 +383,7 @@ const CheckPage: React.FC = () => {
                     ) : (
                       <tr>
                         <td colSpan={8} className="py-16">
-                          <EmptyState message={!selectedDate ? "Por favor, selecione uma data para começar." : "Nenhuma reserva encontrada para os filtros aplicados."} />
+                          <EmptyState message={!startDate || !endDate ? "Por favor, selecione um período para começar." : "Nenhuma reserva encontrada para os filtros aplicados."} />
                         </td>
                       </tr>
                     )}
@@ -407,7 +407,6 @@ const CheckPage: React.FC = () => {
                 ) : <div />}
                 <div className="flex gap-3 w-full sm:w-auto">
                   <button type="button" onClick={generatePDFReport} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 text-sm font-semibold text-slate-700 transition-all duration-200 shadow-sm"><FiFileText /> Exportar PDF</button>
-                  {/* NOVO: Botão para limpar seleção */}
                   <button type="button" onClick={handleClearSelection} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-amber-500 text-white rounded-xl hover:bg-amber-600 text-sm font-semibold transition-all duration-200 shadow-sm"><FiX /> Limpar Seleção</button>
                   <button type="submit" disabled={isSubmitting} className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold transition-all duration-200 shadow-sm shadow-emerald-200"><FiCheckSquare /> {isSubmitting ? 'Salvando...' : 'Confirmar Presença'}</button>
                 </div>
@@ -432,6 +431,72 @@ const CheckPage: React.FC = () => {
 };
 
 // --- Sub-components ---
+const FilterPanel: React.FC<{
+  startDate: Date | null;
+  setStartDate: (date: Date | null) => void;
+  endDate: Date | null;
+  setEndDate: (date: Date | null) => void;
+  searchTerm: string;
+  setSearchTerm: (term: string) => void;
+  categoriaFilter: string;
+  setCategoriaFilter: (filter: string) => void;
+  periodoFilter: string;
+  setPeriodoFilter: (filter: string) => void;
+  setIsFilterModalOpen: (isOpen: boolean) => void;
+}> = ({
+  startDate,
+  setStartDate,
+  endDate,
+  setEndDate,
+  searchTerm,
+  setSearchTerm,
+  categoriaFilter,
+  setCategoriaFilter,
+  periodoFilter,
+  setPeriodoFilter,
+  setIsFilterModalOpen
+}) => (
+  <div className="space-y-6">
+    <div className="flex justify-between items-center">
+      <h2 className="text-2xl font-bold text-slate-800 flex items-center"><FiFilter className="mr-2" />Filtros</h2>
+      <button onClick={() => setIsFilterModalOpen(false)} className="lg:hidden p-1 rounded-full hover:bg-slate-100">
+        <FiX size={20} />
+      </button>
+    </div>
+    <div className="grid grid-cols-2 gap-2">
+        <div className="relative">
+            <label htmlFor="start-date-picker" className="block text-sm font-medium text-slate-700 mb-1">Data Início</label>
+            <FiCalendar className="absolute left-3 top-9 text-slate-400 z-10" />
+            <DatePicker id="start-date-picker" selected={startDate} onChange={(date: Date | null) => setStartDate(date)} dateFormat="dd/MM/yyyy" locale="pt-BR" className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" placeholderText="Início" selectsStart startDate={startDate || undefined} endDate={endDate || undefined} />
+        </div>
+        <div className="relative">
+            <label htmlFor="end-date-picker" className="block text-sm font-medium text-slate-700 mb-1">Data Fim</label>
+            <FiCalendar className="absolute left-3 top-9 text-slate-400 z-10" />
+            <DatePicker id="end-date-picker" selected={endDate} onChange={(date: Date | null) => setEndDate(date)} dateFormat="dd/MM/yyyy" locale="pt-BR" className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" placeholderText="Fim" selectsEnd startDate={startDate || undefined} endDate={endDate || undefined} minDate={startDate || undefined} />
+        </div>
+    </div>
+    <div className="relative">
+      <label htmlFor="search-input" className="block text-sm font-medium text-slate-700 mb-1">Pesquisar</label>
+      <FiSearch className="absolute left-3 top-9 text-slate-400" />
+      <input id="search-input" type="text" placeholder="Aluno, paciente..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200" />
+    </div>
+    <div>
+      <label htmlFor="category-filter" className="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+      <select id="category-filter" value={categoriaFilter} onChange={(e) => setCategoriaFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
+        <option value="">Todas</option>
+        {["ALTA TECNOLOGIA", "ALTA COMPLEXIDADE", "BUCOMAXILOFACIAL", "COI 1", "COI 2", "COI 2 t1", "COI 2 t2", "COI 3", "COI 3 T1", "COI 3 T2", "ODONTO HOSPITALAR RES", "CLÍNICA INFANTIL", "DIAGNÓSTICO BUCAL", "DENTÍSTICA", "ESTOMATOLOGIA", "ESTÉTICA BRANCA E VERMELHA", "ENDODONTIA", "GERIATRIA", "ODONTOPEDIATRIA", "ODONTO HOSPITALAR", "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO", "REABILITAÇÃO 9ºS", "RADIOLOGIA", "TRIAGEM"].map(cat => <option key={cat} value={cat}>{cat}</option>)}
+      </select>
+    </div>
+    <div>
+      <label htmlFor="period-filter" className="block text-sm font-medium text-slate-700 mb-1">Período</label>
+      <select id="period-filter" value={periodoFilter} onChange={(e) => setPeriodoFilter(e.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow duration-200">
+        <option value="">Todos</option>
+        {['Matutino', 'Vespertino', 'Noturno'].map(p => <option key={p} value={p}>{p}</option>)}
+      </select>
+    </div>
+  </div>
+);
+
 interface StatCardProps { icon: React.ReactNode; title: string; value: number | string; color: 'blue' | 'emerald' | 'amber'; }
 const StatCard: React.FC<StatCardProps> = ({ icon, title, value, color }) => {
   const colorClasses = { blue: 'text-blue-600 bg-blue-100', emerald: 'text-emerald-600 bg-emerald-100', amber: 'text-amber-600 bg-amber-100' };

@@ -1,14 +1,23 @@
+/*
+ * =================================================================
+ * src/app/(app)/check/page.tsx (Versão Corrigida e Atualizada)
+ * =================================================================
+ * Código ajustado para corrigir o problema de perda de foco no
+ * campo de pesquisa, movendo o componente FilterPanel para fora
+ * do componente principal.
+ *
+ * Novas funcionalidades:
+ * - Adicionados campos de edição: Prontuário/Matrícula, Telefone Residencial e Observação.
+ * - Exibição da observação nos cards de paciente.
+ */
 "use client";
 
-import React, { useEffect, useState, Fragment, useCallback, useRef } from "react";
-import {
-    FiSearch, FiEye, FiMoreVertical, FiPlus, FiFileText, FiAlertCircle, FiUser, FiLoader, FiEdit, FiSave, FiX, FiTrash2
-} from "react-icons/fi";
-import { Menu, Transition } from "@headlessui/react";
+import React, { useState, useEffect, useMemo, useCallback, ChangeEvent, Fragment, useRef } from 'react';
+import axios, { AxiosInstance } from 'axios';
 import { saveAs } from "file-saver";
-import axios, { AxiosInstance } from "axios";
+import { Menu, Transition } from "@headlessui/react";
 import { AnimatePresence, motion } from "framer-motion";
-
+import { FiSearch, FiEye, FiMoreVertical, FiPlus, FiFileText, FiAlertCircle, FiUser, FiLoader, FiEdit, FiSave, FiX, FiTrash2 } from 'react-icons/fi';
 
 // --- Type Definitions ---
 interface Address {
@@ -118,6 +127,8 @@ interface FormInputProps {
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => void;
     type?: string;
     className?: string;
+    rows?: number;
+    children?: React.ReactNode;
 }
 
 interface WaitingListModalProps {
@@ -137,7 +148,7 @@ interface TermsModalProps {
 }
 
 
-const API_BASE_URL = "http://10.95.40.216:8000";
+const API_BASE_URL = "http://10.95.40.183:8000";
 
 const api: AxiosInstance = axios.create({
     baseURL: API_BASE_URL,
@@ -168,7 +179,7 @@ const ListagemPage = () => {
         "ALTA TECNOLOGIA", "ALTA COMPLEXIDADE", "BUCOMAXILOFACIAL", "COI 1", "COI 2", "COI 3",
         "CLÍNICA INFANTIL", "DIAGNÓSTICO BUCAL", "DENTÍSTICA", "ESTÉTICA BRANCA E VERMELHA",
         "ESTOMATOLOGIA", "ENDODONTIA", "GERIATRIA", "ODONTOPEDIATRIA", "ODONTO HOSPITALAR",
-        "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO T1", "REABILITAÇÃO T2", "RADIOLOGIA",
+        "ORTODONTIA", "PACIENTES ESPECIAIS", "PERIODONTIA", "REABILITAÇÃO", "REABILITAÇÃO 9ºS", "RADIOLOGIA", "TRIAGEM",
     ]);
     const [selectedClinic, setSelectedClinic] = useState("");
 
@@ -533,6 +544,12 @@ const PatientCard = ({ patient, onViewDetails, onAddToWaitlist, onGenerateTerms 
             <div className="mt-4 text-sm space-y-2">
                 <p className="text-slate-600"><strong className="font-medium text-slate-800">CPF:</strong> {patient.cpf}</p>
                 <p className="text-slate-600"><strong className="font-medium text-slate-800">Celular:</strong> {patient.celular || "Não informado"}</p>
+                {/* CAMPO DE OBSERVAÇÃO ADICIONADO AO CARD */}
+                {patient.observacao && (
+                    <p className="text-slate-600 italic truncate" title={patient.observacao}>
+                        <strong className="font-medium text-slate-800 not-italic">Obs:</strong> {patient.observacao}
+                    </p>
+                )}
             </div>
         </div>
         <div className="mt-5">
@@ -692,12 +709,34 @@ const EditPatientForm = ({ patient, onInputChange }: EditPatientFormProps) => {
     if (!patient) return null;
     return (
         <div className="space-y-4 text-sm">
-            <h4 className="font-semibold text-slate-800 border-b pb-2">Informações Pessoais</h4>
+            <h4 className="font-semibold text-slate-800 border-b pb-2">Informações Pessoais e Contato</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormInput label="Nome" name="nome" value={patient.nome || ''} onChange={onInputChange} />
                 <FormInput label="CPF" name="cpf" value={patient.cpf || ''} onChange={onInputChange} />
                 <FormInput label="Email" name="email" value={patient.email || ''} onChange={onInputChange} />
                 <FormInput label="Celular" name="celular" value={patient.celular || ''} onChange={onInputChange} />
+                {/* --- CAMPO DE PRONTUÁRIO/MATRÍCULA ADICIONADO --- */}
+                <FormInput label="Prontuário/Matrícula" name="matricula" value={patient.matricula || ''} onChange={onInputChange} />
+                {/* --- CAMPO DE TELEFONE RESIDENCIAL ADICIONADO --- */}
+                <FormInput label="Telefone Residencial" name="telResidencial" value={patient.telResidencial || ''} onChange={onInputChange} />
+                <FormInput label="Status" name="status" value={patient.status || ''} onChange={onInputChange} type="select">
+                    <option value="ATIVO">Ativo</option>
+                    <option value="INATIVO">Inativo</option>
+                    <option value="FALECIDO">Falecido</option>
+                </FormInput>
+            </div>
+
+            {/* --- CAMPO DE OBSERVAÇÃO ADICIONADO --- */}
+            <h4 className="font-semibold text-slate-800 border-b pb-2 pt-4">Observação</h4>
+            <div className="grid grid-cols-1">
+                 <FormInput
+                    label="Observação do Paciente"
+                    name="observacao"
+                    value={patient.observacao || ''}
+                    onChange={onInputChange}
+                    type="textarea"
+                    rows={4}
+                />
             </div>
 
             <h4 className="font-semibold text-slate-800 border-b pb-2 pt-4">Endereço Residencial</h4>
@@ -710,7 +749,6 @@ const EditPatientForm = ({ patient, onInputChange }: EditPatientFormProps) => {
                 <FormInput label="CEP" name="residencial.cep" value={patient.residencial?.cep || ''} onChange={onInputChange} />
             </div>
 
-            {/* --- SEÇÃO DO RESPONSÁVEL ADICIONADA AQUI --- */}
             <h4 className="font-semibold text-slate-800 border-b pb-2 pt-4">Acompanhante / Responsável</h4>
             <div className="flex items-center gap-3 py-2">
                 <input
@@ -760,16 +798,35 @@ const DetailItem = ({ label, value }: DetailItemProps) => (
     </div>
 );
 
-const FormInput = ({ label, name, value, onChange, type = "text", className = "" }: FormInputProps) => (
+const FormInput = ({ label, name, value, onChange, type = "text", className = "", children, rows = 3 }: FormInputProps) => (
     <div className={className}>
         <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
-        <input
-            type={type}
-            name={name}
-            value={value}
-            onChange={onChange}
-            className="block w-full border border-slate-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
-        />
+        {type === 'select' ? (
+            <select
+                name={name}
+                value={value}
+                onChange={onChange}
+                className="block w-full border border-slate-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            >
+                {children}
+            </select>
+        ) : type === 'textarea' ? (
+            <textarea
+                name={name}
+                value={value}
+                onChange={onChange}
+                rows={rows}
+                className="block w-full border border-slate-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            />
+        ) : (
+            <input
+                type={type}
+                name={name}
+                value={value}
+                onChange={onChange}
+                className="block w-full border border-slate-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+            />
+        )}
     </div>
 );
 

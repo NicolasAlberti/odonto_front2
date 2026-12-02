@@ -106,9 +106,9 @@ export default function HomePage() {
         const endOfDay = new Date(today.setHours(23, 59, 59, 999)).toISOString();
 
         const [userRes, kpisRes, agendaRes] = await Promise.all([
-          fetch("http://10.95.40.216:8000/usuarios/me", { credentials: "include" }),
-          fetch("http://10.95.40.216:8000/api/reports/global", { credentials: "include" }),
-          fetch(`http://10.95.40.216:8000/api/events?start=${startOfDay}&end=${endOfDay}`, { credentials: "include" })
+          fetch("http://10.95.40.183:8000/usuarios/me", { credentials: "include" }),
+          fetch("http://10.95.40.183:8000/api/reports/global", { credentials: "include" }),
+          fetch(`http://10.95.40.183:8000/api/events?start=${startOfDay}&end=${endOfDay}`, { credentials: "include" })
         ]);
 
         if (userRes.ok) {

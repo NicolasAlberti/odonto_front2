@@ -76,7 +76,7 @@ type DateInputProps = {
 };
 
 
-const API_BASE_URL = "http://10.95.40.216:8000";
+const API_BASE_URL = "http://10.95.40.183:8000";
 
 // --- Main Page Component ---
 export default function RelatorioPage() {

@@ -123,7 +123,7 @@ export default function LoginPage() {
         formData.append("password", password);
 
         try {
-            const res = await fetch("http://10.95.40.216:8000/login", {
+            const res = await fetch("http://10.95.40.183:8000/login", {
                 method: "POST",
                 credentials: "include",
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },

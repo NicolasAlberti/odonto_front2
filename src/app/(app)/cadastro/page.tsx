@@ -625,7 +625,7 @@ const CadastroPage = () => {
         };
 
         try {
-            const response = await fetch("http://10.95.40.216:8000/api/cadastro", {
+            const response = await fetch("http://10.95.40.183:8000/api/cadastro", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(formData),
@@ -656,7 +656,7 @@ const CadastroPage = () => {
         }
         setIsLoading(true);
         try {
-            const response = await fetch(`http://10.95.40.216:8000/api/generate_terms/${currentPatientId}`, {
+            const response = await fetch(`http://10.95.40.183:8000/api/generate_terms/${currentPatientId}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ terms: selectedTerms }),
@@ -666,7 +666,7 @@ const CadastroPage = () => {
                 Object.entries(data).forEach(([key, url]) => {
                     if(url) {
                         const filename = `${key.replace(/_/g, '-').toUpperCase()}.pdf`;
-                        saveAs(`http://10.95.40.216:8000${url}`, filename);
+                        saveAs(`http://10.95.40.183:8000${url}`, filename);
                     }
                 });
             } else {
